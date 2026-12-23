@@ -5,7 +5,7 @@ import { payWithRazorpay } from '../lib/razorpay';
 import { useAuth } from '../context/AuthContext';
 
 export default function SubscriptionGate({ children, onLogout }) {
-  const { setPartner } = useAuth();
+  const { partner, setPartner } = useAuth();
   const [sub, setSub] = useState(null);
   const [packages, setPackages] = useState([]);
   const [supportContacts, setSupportContacts] = useState(null);
@@ -27,6 +27,9 @@ export default function SubscriptionGate({ children, onLogout }) {
       setSupportContacts(res.supportContacts || null);
       setRazorpayEnabled(Boolean(res.razorpayEnabled));
       setNotifications(notifRes.notifications || []);
+      if (res.subscription) {
+        setPartner((prev) => (prev ? { ...prev, subscriptionState: res.subscription } : prev));
+      }
     } catch {
       // If request fails, don't crash layout
     } finally {
@@ -37,7 +40,10 @@ export default function SubscriptionGate({ children, onLogout }) {
   async function refreshBillingOnly() {
     try {
       const res = await apiRequest('/subscriptions/my', { role: 'partner' });
-      if (res?.subscription) setSub(res.subscription);
+      if (res?.subscription) {
+        setSub(res.subscription);
+        setPartner((prev) => (prev ? { ...prev, subscriptionState: res.subscription } : prev));
+      }
     } catch {
       // ignore
     }
@@ -47,19 +53,17 @@ export default function SubscriptionGate({ children, onLogout }) {
     load();
     window.addEventListener('inmy:billing-updated', refreshBillingOnly);
     return () => window.removeEventListener('inmy:billing-updated', refreshBillingOnly);
-  }, []);
+  }, [partner?._id]);
 
   async function handlePayPackage(pkg) {
     setBusy(true);
     setError('');
     try {
-      const res = razorpayEnabled
-        ? await payWithRazorpay({ type: 'package', packageId: pkg._id })
-        : await apiRequest('/subscriptions/subscribe', {
-            method: 'POST',
-            role: 'partner',
-            body: { packageId: pkg._id },
-          });
+      const res = await payWithRazorpay({
+        type: 'package',
+        packageId: pkg?._id,
+        packageKey: pkg?.key || sub?.planKey || 'BASIC',
+      });
       if (res.partner) setPartner(res.partner);
       setSub(res.subscription);
     } catch (err) {
@@ -88,12 +92,7 @@ export default function SubscriptionGate({ children, onLogout }) {
     setBusy(true);
     setError('');
     try {
-      const res = razorpayEnabled
-        ? await payWithRazorpay({ type: 'commission' })
-        : await apiRequest('/subscriptions/pay-commission', {
-            method: 'POST',
-            role: 'partner',
-          });
+      const res = await payWithRazorpay({ type: 'commission' });
       if (res.partner) setPartner(res.partner);
       setSub(res.subscription);
     } catch (err) {
@@ -283,60 +282,60 @@ export default function SubscriptionGate({ children, onLogout }) {
           </div>
         )}
 
-        <div className="space-y-3">
-          <div className="text-sm font-bold text-slate-900">
-            {sub.billingMode === 'percentage'
-              ? 'Or switch to a Monthly Package (30 Days Validity):'
-              : 'Choose a Monthly Package (30 Days Validity) to Activate:'}
-          </div>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {packages.map((pkg) => (
-              <div
-                key={pkg._id}
-                className={`relative flex flex-col justify-between rounded-2xl border p-5 ${
-                  pkg.isRecommended
-                    ? 'border-emerald-500 bg-emerald-50/30 ring-1 ring-emerald-500'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div>
-                  {pkg.isRecommended && (
-                    <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold text-white">
-                      <Sparkles className="h-3 w-3" /> Recommended
-                    </span>
-                  )}
-                  <div className="text-base font-bold text-slate-900">{pkg.name}</div>
-                  <div className="mt-1 text-2xl font-extrabold text-slate-900">
-                    ₹{Number(pkg.price).toLocaleString('en-IN')}
-                    <span className="text-xs font-normal text-slate-500"> / 30 days</span>
-                  </div>
-                  <ul className="mt-3 space-y-1.5 text-xs text-slate-600">
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                      <span>Monthly Bills: {Number(pkg.monthlyBillLimit || 0).toLocaleString('en-IN')}</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                      <span>Staff Logins: {pkg.staffLimit || 0}</span>
-                    </li>
-                    <li className="flex items-center gap-1.5">
-                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                      <span>All Software Features: Yes</span>
-                    </li>
-                  </ul>
+        {sub.billingMode === 'package' && (() => {
+          const assignedPkg =
+            packages.find((p) => p.key === sub.planKey) ||
+            packages.find((p) => p.key === 'BASIC') ||
+            packages[0];
+          if (!assignedPkg) return null;
+          return (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <div className="text-sm font-bold text-slate-900">
+                  {assignedPkg.name} — ₹{Number(assignedPkg.price).toLocaleString('en-IN')} / 30 days
                 </div>
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => handlePayPackage(pkg)}
-                  className="mt-5 w-full rounded-xl bg-slate-900 py-2.5 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
-                >
-                  {busy ? 'Activating...' : `Pay ₹${Number(pkg.price).toLocaleString('en-IN')} & Activate`}
-                </button>
+                <div className="mt-1 text-xs text-slate-600">
+                  Monthly Bills: {Number(assignedPkg.monthlyBillLimit || 0).toLocaleString('en-IN')} • Staff Logins: {assignedPkg.staffLimit || 0} • All Software Features: Yes
+                </div>
               </div>
-            ))}
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => handlePayPackage(assignedPkg)}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
+              >
+                <CreditCard className="h-4 w-4" />
+                {busy ? 'Opening Razorpay...' : `Pay ₹${Number(assignedPkg.price).toLocaleString('en-IN')} via Razorpay`}
+              </button>
+            </div>
+          );
+        })()}
+
+        {(supportContacts?.staff || supportContacts?.manager) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs">
+            <span className="text-slate-600 font-medium">
+              Want to switch or upgrade your plan? Call your INMY Staff or INMY Manager:
+            </span>
+            <div className="flex flex-wrap gap-2">
+              {supportContacts?.staff && (
+                <a
+                  href={`tel:${supportContacts.staff.mobile}`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-semibold text-slate-800 hover:bg-slate-100"
+                >
+                  <PhoneCall className="h-3.5 w-3.5 text-orange-600" /> Call Staff ({supportContacts.staff.name})
+                </a>
+              )}
+              {supportContacts?.manager && (
+                <a
+                  href={`tel:${supportContacts.manager.mobile}`}
+                  className="inline-flex items-center gap-1 rounded-lg bg-violet-600 px-3 py-1.5 font-semibold text-white hover:bg-violet-700"
+                >
+                  <PhoneCall className="h-3.5 w-3.5" /> Call Manager ({supportContacts.manager.name})
+                </a>
+              )}
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

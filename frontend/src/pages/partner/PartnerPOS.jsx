@@ -233,7 +233,16 @@ export default function PartnerPOS() {
 
   const taxable = Math.max(0, subtotal - discountAmount);
   const taxAmount = (taxable * taxRate) / 100;
-  const finalTotal = taxable + taxAmount;
+  const subInfo = partner?.subscriptionState || partner?.subscription || {};
+  const isChargeMode = subInfo.billingMode === 'percentage' || subInfo.billingMode === 'per_bill';
+  const orderPlatformCharge =
+    cart.length === 0 || !isChargeMode
+      ? 0
+      : subInfo.billingMode === 'per_bill'
+        ? Number(subInfo.perBillFee || 1)
+        : Number((((taxable + taxAmount) * Number(subInfo.commissionPercentage || 0)) / 100).toFixed(2));
+  const platformFeeCustomer = subInfo.feePayer === 'customer' ? orderPlatformCharge : 0;
+  const finalTotal = Math.max(0, taxable + taxAmount + platformFeeCustomer);
 
   async function handleGenerateBill(e) {
     e.preventDefault();
@@ -614,6 +623,16 @@ export default function PartnerPOS() {
             <div className="flex justify-between text-slate-600">
               <span>Tax ({taxRate}%)</span>
               <span>{formatCurrency(taxAmount, currency)}</span>
+            </div>
+          )}
+
+          {isChargeMode && orderPlatformCharge > 0 && (
+            <div className={`flex justify-between text-xs font-semibold ${subInfo.feePayer === 'customer' ? 'text-indigo-700' : 'text-amber-700'}`}>
+              <span>
+                Platform Fee ({subInfo.billingMode === 'per_bill' ? `₹${subInfo.perBillFee || 1}/bill` : `${subInfo.commissionPercentage}%`})
+                {subInfo.feePayer !== 'customer' && ' (Partner Pays)'}
+              </span>
+              <span>{subInfo.feePayer === 'customer' ? '+' : ''}{formatCurrency(orderPlatformCharge, currency)}</span>
             </div>
           )}
 

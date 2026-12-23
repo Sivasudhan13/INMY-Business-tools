@@ -144,12 +144,14 @@ function computeSubscriptionState(partner) {
   const now = new Date();
   const currentMonth = getMonthKey(now);
   const billingMode =
-    sub.billingMode ||
-    (sub.billingCycle === 'percentage'
-      ? 'percentage'
-      : sub.billingCycle === 'per_bill'
-        ? 'per_bill'
-        : 'package');
+    sub.billingMode === 'pay_per_bill'
+      ? 'per_bill'
+      : sub.billingMode ||
+        (sub.billingCycle === 'percentage' || sub.planKey === 'PERCENTAGE'
+          ? 'percentage'
+          : sub.billingCycle === 'per_bill' || sub.billingCycle === 'pay_per_bill' || sub.planKey === 'PER_BILL'
+            ? 'per_bill'
+            : 'package');
 
   const commissionPercentage = Number(sub.commissionPercentage || 0);
   const commissionDue = Number(sub.commissionDue || 0);

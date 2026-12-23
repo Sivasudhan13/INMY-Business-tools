@@ -118,7 +118,17 @@ export default function MedicalPOS() {
     if (discountType === 'percent') return Math.min(subtotal, (subtotal * Math.min(v, 100)) / 100);
     return Math.min(subtotal, v);
   }, [subtotal, discountType, discountValue]);
-  const finalTotal = Math.max(0, subtotal - discountAmount);
+  const baseTotal = Math.max(0, subtotal - discountAmount);
+  const subInfo = partner?.subscriptionState || partner?.subscription || {};
+  const isChargeMode = subInfo.billingMode === 'percentage' || subInfo.billingMode === 'per_bill';
+  const orderPlatformCharge =
+    cart.length === 0 || !isChargeMode
+      ? 0
+      : subInfo.billingMode === 'per_bill'
+        ? Number(subInfo.perBillFee || 1)
+        : Number(((baseTotal * Number(subInfo.commissionPercentage || 0)) / 100).toFixed(2));
+  const platformFeeCustomer = subInfo.feePayer === 'customer' ? orderPlatformCharge : 0;
+  const finalTotal = Math.max(0, baseTotal + platformFeeCustomer);
 
   async function handleCheckout(e) {
     e.preventDefault();
@@ -387,6 +397,15 @@ export default function MedicalPOS() {
               />
             </div>
           </div>
+          {isChargeMode && orderPlatformCharge > 0 && (
+            <div className={`flex justify-between font-semibold ${subInfo.feePayer === 'customer' ? 'text-indigo-700' : 'text-amber-700'}`}>
+              <span>
+                Platform Fee ({subInfo.billingMode === 'per_bill' ? `₹${subInfo.perBillFee || 1}/bill` : `${subInfo.commissionPercentage}%`})
+                {subInfo.feePayer !== 'customer' && ' (Partner Pays)'}
+              </span>
+              <span>{subInfo.feePayer === 'customer' ? '+' : ''}{formatCurrency(orderPlatformCharge, currency)}</span>
+            </div>
+          )}
           <div className="flex justify-between rounded-xl bg-slate-900 px-3 py-2.5 text-sm font-bold text-white">
             <span>Grand Total</span>
             <span>{formatCurrency(finalTotal, currency)}</span>
