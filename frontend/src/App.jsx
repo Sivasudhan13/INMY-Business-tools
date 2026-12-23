@@ -19,6 +19,7 @@ import StoreCatalog from './pages/store/StoreCatalog';
 import StoreCRM from './pages/store/StoreCRM';
 import StoreERP from './pages/store/StoreERP';
 import BusinessTools from './pages/common/BusinessTools';
+import PublicInvoicePage from './pages/common/PublicInvoicePage';
 import MedicalDashboard from './pages/medical/MedicalDashboard';
 import MedicalPOS from './pages/medical/MedicalPOS';
 import MedicalMedicines from './pages/medical/MedicalMedicines';
@@ -118,6 +119,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/" element={<Home />} />
+          <Route path="/invoice/:invoiceId" element={<PublicInvoicePage />} />
 
           {/* Dedicated Partner Portal Logins */}
           <Route path="/partner/login" element={<Navigate to="/" replace />} />

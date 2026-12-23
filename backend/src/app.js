@@ -15,6 +15,7 @@ const adminRoutes = require('./routes/adminRoutes');
 const inmyStaffRoutes = require('./routes/inmyStaffRoutes');
 const inmyManagerRoutes = require('./routes/inmyManagerRoutes');
 const notesRoutes = require('./routes/notesRoutes');
+const publicRoutes = require('./routes/publicRoutes');
 const { getFileFromS3 } = require('./utils/s3Storage');
 
 const app = express();
@@ -71,6 +72,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/inmy-staff', inmyStaffRoutes);
 app.use('/api/inmy-manager', inmyManagerRoutes);
 app.use('/api/notes', notesRoutes);
+app.use('/api/public', publicRoutes);
 
 const frontendDist = path.join(__dirname, '..', '..', 'frontend', 'dist');
 if (process.env.NODE_ENV === 'production' && fs.existsSync(frontendDist)) {

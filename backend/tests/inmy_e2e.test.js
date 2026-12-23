@@ -35,7 +35,7 @@ describe('INMY End-to-End Platform Flows', () => {
 
     const mRes = await request(app)
       .post('/api/auth/inmy-manager/login')
-      .send({ identifier: 'pavi', password: 'Pavi@123' });
+      .send({ identifier: 'pavi', password: 'inmypavi@908090' });
     assert.equal(mRes.status, 200);
     assert.equal(mRes.body.inmyManager.name, 'Pavi');
     managerToken = mRes.body.token;

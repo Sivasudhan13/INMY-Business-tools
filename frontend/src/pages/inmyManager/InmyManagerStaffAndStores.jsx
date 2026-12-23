@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, PhoneCall, Plus, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, PhoneCall, Plus, Share2, UserCheck, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { BUSINESS_CATALOG_55 } from '../../lib/businessCatalog55';
 import { formatCurrency } from '../../lib/exportUtils';
+import PartnerShareModal from '../../components/PartnerShareModal';
 
 export default function InmyManagerStaffAndStores() {
   const [staffList, setStaffList] = useState([]);
@@ -27,6 +28,7 @@ export default function InmyManagerStaffAndStores() {
   });
   const [percentageOptions, setPercentageOptions] = useState([0.5, 0.8, 1]);
   const [msg, setMsg] = useState('');
+  const [sharePartner, setSharePartner] = useState(null);
 
   async function load(staffId = selectedStaffId) {
     const [stRes, shRes, pkgRes] = await Promise.all([
@@ -75,8 +77,17 @@ export default function InmyManagerStaffAndStores() {
         assignedStaffId: storeForm.assignedStaffId || null,
       },
     });
+    const created = {
+      restaurantName: storeForm.restaurantName,
+      ownerName: storeForm.ownerName,
+      businessType: storeForm.businessType,
+      username: storeForm.username,
+      password: storeForm.password,
+      mobile: storeForm.mobile,
+    };
     setStoreOpen(false);
     setMsg('New Partner Store created!');
+    setSharePartner(created);
     await load();
   }
 
@@ -222,9 +233,27 @@ export default function InmyManagerStaffAndStores() {
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <a href={`tel:${s.mobile}`} className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 font-semibold text-white">
-                      <PhoneCall className="h-3 w-3" /> Store
-                    </a>
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSharePartner({
+                            restaurantName: s.restaurantName,
+                            ownerName: s.ownerName,
+                            businessType: s.businessType,
+                            username: s.username,
+                            password: '',
+                            mobile: s.mobile,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 font-semibold text-white hover:bg-emerald-700"
+                      >
+                        <Share2 className="h-3 w-3" /> Share
+                      </button>
+                      <a href={`tel:${s.mobile}`} className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 font-semibold text-white">
+                        <PhoneCall className="h-3 w-3" /> Store
+                      </a>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -321,6 +350,7 @@ export default function InmyManagerStaffAndStores() {
           </div>
         </div>
       )}
+      <PartnerShareModal shareData={sharePartner} onClose={() => setSharePartner(null)} />
     </div>
   );
 }

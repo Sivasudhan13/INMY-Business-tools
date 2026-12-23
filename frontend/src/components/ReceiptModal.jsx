@@ -247,20 +247,20 @@ export default function ReceiptModal({ bill, partner, lowStockWarnings = [], onC
                 <div className="mt-3 space-y-2">
                   <button
                     type="button"
-                    onClick={handleWhatsAppPdfShare}
+                    onClick={handleWhatsAppShare}
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition"
                   >
-                    <FileText className="h-5 w-5" />
-                    Send PDF Bill on WhatsApp
+                    <MessageCircle className="h-5 w-5" />
+                    Send Bill + Invoice Link on WhatsApp
                   </button>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={handleWhatsAppShare}
+                      onClick={handleWhatsAppPdfShare}
                       className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                     >
-                      <MessageCircle className="h-4 w-4" />
-                      Text Only
+                      <FileText className="h-4 w-4" />
+                      Share PDF File
                     </button>
                     <button
                       type="button"

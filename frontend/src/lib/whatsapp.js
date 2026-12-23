@@ -1,3 +1,11 @@
+export function getPublicInvoiceUrl(bill) {
+  const id = encodeURIComponent(bill?.invoiceNumber || bill?._id || '');
+  const base =
+    import.meta.env.VITE_PUBLIC_INVOICE_BASE_URL ||
+    (typeof window !== 'undefined' ? window.location.origin : 'https://inmy.businesstools');
+  return `${String(base).replace(/\/+$/, '')}/invoice/${id}`;
+}
+
 export function buildWhatsAppBillText(bill, partner) {
   const currency = partner?.settings?.currencySymbol || '₹';
   const restaurantName = partner?.restaurantName || 'Restaurant';
@@ -33,6 +41,12 @@ export function buildWhatsAppBillText(bill, partner) {
 
   lines.push(`*Total: ${currency}${Number(bill.totalAmount).toFixed(2)}*`);
   lines.push(`Payment: ${bill.paymentMethod || 'CASH'}`);
+
+  const invoiceUrl = getPublicInvoiceUrl(bill);
+  lines.push('');
+  lines.push(`View Invoice & Download PDF:`);
+  lines.push(invoiceUrl);
+
   if (partner?.settings?.receiptFooter) {
     lines.push('');
     lines.push(partner.settings.receiptFooter);

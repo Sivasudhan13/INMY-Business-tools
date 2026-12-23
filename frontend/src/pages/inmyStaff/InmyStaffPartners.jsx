@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, FileText, MessageCircle, PhoneCall, Plus, Printer, Wrench, X } from 'lucide-react';
+import { CheckCircle2, FileText, MessageCircle, PhoneCall, Plus, Printer, Share2, Wrench, X } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { shareRegistrationReceiptPdfOnWhatsApp } from '../../lib/invoicePdf';
 import { useAuth } from '../../context/AuthContext';
 import { BUSINESS_CATALOG_55 } from '../../lib/businessCatalog55';
+import PartnerShareModal from '../../components/PartnerShareModal';
 
 const emptyForm = {
   businessType: 'restaurant',
@@ -47,6 +48,7 @@ export default function InmyStaffPartners() {
   const [issueTitle, setIssueTitle] = useState('');
   const [issueDesc, setIssueDesc] = useState('');
   const [receiptShop, setReceiptShop] = useState(null);
+  const [sharePartner, setSharePartner] = useState(null);
 
   async function load() {
     setLoading(true);
@@ -82,9 +84,18 @@ export default function InmyStaffPartners() {
           commissionPercentage: Number(form.commissionPercentage || 0),
         },
       });
+      const created = {
+        restaurantName: form.restaurantName,
+        ownerName: form.ownerName,
+        businessType: form.businessType,
+        username: form.username,
+        password: form.password,
+        mobile: form.mobile,
+      };
       setCreateOpen(false);
       setForm(emptyForm);
       setMsg('Partner shop created successfully!');
+      setSharePartner(created);
       await load();
     } catch (err) {
       setError(err.message);
@@ -229,6 +240,22 @@ export default function InmyStaffPartners() {
                           >
                             <PhoneCall className="h-3.5 w-3.5" /> Call
                           </a>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSharePartner({
+                                restaurantName: p.restaurantName,
+                                ownerName: p.ownerName,
+                                businessType: p.businessType,
+                                username: p.username,
+                                password: '',
+                                mobile: p.mobile,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+                          >
+                            <Share2 className="h-3.5 w-3.5" /> Share Login
+                          </button>
                           <button
                             type="button"
                             onClick={() => setReceiptShop(p)}
@@ -486,6 +513,7 @@ export default function InmyStaffPartners() {
           </div>
         </div>
       )}
+      <PartnerShareModal shareData={sharePartner} onClose={() => setSharePartner(null)} />
     </div>
   );
 }

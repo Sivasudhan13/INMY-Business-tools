@@ -6,12 +6,14 @@ import {
   Pencil,
   Plus,
   Search,
+  Share2,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatCurrency } from '../../lib/exportUtils';
+import PartnerShareModal from '../../components/PartnerShareModal';
 
 const emptyForm = {
   businessType: 'restaurant',
@@ -54,6 +56,7 @@ export default function AdminPartners() {
 
   const [resetModal, setResetModal] = useState(null);
   const [newPassword, setNewPassword] = useState('');
+  const [sharePartner, setSharePartner] = useState(null);
 
   async function loadPartners() {
     setLoading(true);
@@ -187,6 +190,14 @@ export default function AdminPartners() {
             packagePaid: form.packagePaid,
             commissionPercentage: Number(form.commissionPercentage || 0),
           },
+        });
+        setSharePartner({
+          restaurantName: form.restaurantName,
+          ownerName: form.ownerName,
+          businessType: form.businessType,
+          username: form.username,
+          password: form.password,
+          mobile: form.mobile,
         });
       }
       setModalOpen(false);
@@ -392,6 +403,23 @@ export default function AdminPartners() {
                           className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
                         >
                           <Pencil className="h-4 w-4" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Share Login Link on WhatsApp"
+                          onClick={() =>
+                            setSharePartner({
+                              restaurantName: p.restaurantName,
+                              ownerName: p.ownerName,
+                              businessType: p.businessType,
+                              username: p.username,
+                              password: '',
+                              mobile: p.mobile,
+                            })
+                          }
+                          className="rounded-lg p-1.5 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700"
+                        >
+                          <Share2 className="h-4 w-4" />
                         </button>
                         <button
                           type="button"
@@ -825,6 +853,7 @@ export default function AdminPartners() {
           </div>
         </div>
       )}
+      <PartnerShareModal shareData={sharePartner} onClose={() => setSharePartner(null)} />
     </div>
   );
 }

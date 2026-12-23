@@ -13,6 +13,7 @@ import { apiRequest } from '../lib/api';
 import { formatCurrency, formatDateTime } from '../lib/exportUtils';
 import { printViaBluetooth, printViaUsbSerial } from '../lib/printer';
 import { downloadInvoicePdf, shareInvoicePdfOnWhatsApp } from '../lib/invoicePdf';
+import { getPublicInvoiceUrl } from '../lib/whatsapp';
 
 function buildMedicalWhatsAppUrl(sale, partner) {
   const currency = partner?.settings?.currencySymbol || '₹';
@@ -49,7 +50,10 @@ function buildMedicalWhatsAppUrl(sale, partner) {
       ? `Platform Fee: ${currency}${Number(sale.platformFee).toFixed(2)}`
       : '',
     `*Grand Total: ${currency}${Number(sale.totalAmount).toFixed(2)}*`,
-  ].filter(Boolean);
+    '',
+    `View Invoice & Download PDF:`,
+    getPublicInvoiceUrl(sale),
+  ].filter((v) => v !== null && v !== undefined);
 
   return `https://wa.me/${phone}?text=${encodeURIComponent(lines.join('\n'))}`;
 }
@@ -330,20 +334,20 @@ export default function MedicalReceiptModal({ sale, partner, onClose }) {
                 <div className="text-xs font-semibold uppercase text-emerald-800">Option A: WhatsApp Bill</div>
                 <button
                   type="button"
-                  onClick={handleWhatsAppPdf}
+                  onClick={handleWhatsApp}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700"
                 >
-                  <FileText className="h-5 w-5" />
-                  Send PDF Bill on WhatsApp
+                  <MessageCircle className="h-5 w-5" />
+                  Send Bill + Invoice Link on WhatsApp
                 </button>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={handleWhatsApp}
+                    onClick={handleWhatsAppPdf}
                     className="flex items-center justify-center gap-1.5 rounded-lg border border-emerald-300 bg-white py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
                   >
-                    <MessageCircle className="h-4 w-4" />
-                    Text Only
+                    <FileText className="h-4 w-4" />
+                    Share PDF File
                   </button>
                   <button
                     type="button"

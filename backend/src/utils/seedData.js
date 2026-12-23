@@ -787,11 +787,26 @@ async function ensureSeedData() {
       mobile: '9876500001',
       email: 'pavi@inmy.local',
       username: 'pavi',
-      passwordHash: await bcrypt.hash('Pavi@123', 10),
+      passwordHash: await bcrypt.hash('inmypavi@908090', 10),
       commissionPercentage: 10,
       isActive: true,
     });
-    console.log('[Seed] INMY Manager created: pavi / Pavi@123');
+    console.log('[Seed] INMY Manager created: pavi / inmypavi@908090');
+  }
+
+  const boomika = await InmyStaff.findOne({ username: 'boomika' });
+  if (!boomika) {
+    await InmyStaff.create({
+      name: 'Boomika',
+      mobile: '9876500003',
+      email: 'boomika@inmy.local',
+      username: 'boomika',
+      passwordHash: await bcrypt.hash('inmyboomi@908090', 10),
+      commissionPercentage: 10,
+      managerId: pavi._id,
+      isActive: true,
+    });
+    console.log('[Seed] INMY Staff created: boomika / inmyboomi@908090');
   }
 
   const demoStaff = await InmyStaff.findOne({ username: 'staffdemo' });
