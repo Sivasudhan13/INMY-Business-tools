@@ -4,6 +4,7 @@ import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import StaffPermissionsSection from '../../components/StaffPermissionsSection';
 import PartnerSubscriptionSection from '../../components/PartnerSubscriptionSection';
+import ProfileLogoUploadCard from '../../components/ProfileLogoUploadCard';
 
 export default function PartnerSettings() {
   const { partner, setPartner } = useAuth();
@@ -95,6 +96,8 @@ export default function PartnerSettings() {
           {error}
         </div>
       )}
+
+      <ProfileLogoUploadCard />
 
       <form onSubmit={handleSave} className="space-y-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
         <div className="grid gap-4 sm:grid-cols-2">

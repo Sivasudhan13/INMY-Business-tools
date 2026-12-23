@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Minus, PauseCircle, Plus, Printer, QrCode, RefreshCw, Search, ShoppingCart, Trash2, Utensils, WifiOff } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../lib/exportUtils';
 import ReceiptModal from '../../components/ReceiptModal';
@@ -437,7 +437,7 @@ export default function PartnerPOS() {
                   <div>
                     {product.imageUrl ? (
                       <img
-                        src={product.imageUrl}
+                        src={resolveMediaUrl(product.imageUrl)}
                         alt={product.name}
                         className="mb-2.5 h-24 w-full rounded-xl object-cover"
                       />

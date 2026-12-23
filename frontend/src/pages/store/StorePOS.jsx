@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Barcode, Minus, PauseCircle, Plus, QrCode, RefreshCw, Search, ShoppingCart, Trash2, WifiOff } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../lib/exportUtils';
 import { STORE_CONFIG } from '../../lib/businessConfig';
@@ -475,6 +475,13 @@ export default function StorePOS({ businessType = 'retail' }) {
                 }`}
               >
                 <div>
+                  {p.imageUrl && (
+                    <img
+                      src={resolveMediaUrl(p.imageUrl)}
+                      alt={p.name}
+                      className="mb-2.5 h-24 w-full rounded-xl object-cover"
+                    />
+                  )}
                   <div className="flex items-center justify-between text-[11px] text-slate-500">
                     <span>{p.category}</span>
                     <span className="font-mono">{p.unit || 'pcs'}</span>

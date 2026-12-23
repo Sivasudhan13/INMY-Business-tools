@@ -170,35 +170,6 @@ export function downloadInvoicePdf(bill, partner, isMedical = false) {
   return filename;
 }
 
-async function uploadPdfBlobToCloud(pdfBlob, filename) {
-  try {
-    const fd = new FormData();
-    fd.append('pdf', new File([pdfBlob], filename, { type: 'application/pdf' }));
-    const res = await fetch('/api/subscriptions/upload-bill-pdf', {
-      method: 'POST',
-      body: fd,
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data?.pdfUrl) return null;
-    return `${window.location.origin}${data.pdfUrl}`;
-  } catch {
-    return null;
-  }
-}
-
-function appendPdfLinkToWhatsAppUrl(whatsappUrl, fullPdfUrl) {
-  if (!fullPdfUrl) return whatsappUrl;
-  try {
-    const u = new URL(whatsappUrl);
-    const prevText = u.searchParams.get('text') || '';
-    u.searchParams.set('text', `${prevText}\n\n📄 *Download Bill PDF:* ${fullPdfUrl}`);
-    return u.toString();
-  } catch {
-    return `${whatsappUrl}%0A%0A${encodeURIComponent(`📄 Download Bill PDF: ${fullPdfUrl}`)}`;
-  }
-}
-
 export async function shareInvoicePdfOnWhatsApp(bill, partner, whatsappUrl, isMedical = false) {
   const doc = buildBillPdfDoc(bill, partner, isMedical);
   const filename = `${bill.invoiceNumber || 'invoice'}.pdf`;
@@ -219,11 +190,9 @@ export async function shareInvoicePdfOnWhatsApp(bill, partner, whatsappUrl, isMe
     }
   }
 
-  // Desktop fallback: upload PDF to cloud (for clickable PDF link) + download PDF + open WhatsApp chat
-  const cloudUrl = await uploadPdfBlobToCloud(pdfBlob, filename);
-  const finalUrl = appendPdfLinkToWhatsAppUrl(whatsappUrl, cloudUrl);
+  // Desktop fallback: download PDF locally (never stored in cloud) + open WhatsApp chat
   doc.save(filename);
-  window.open(finalUrl, '_blank', 'noopener,noreferrer');
+  window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
   return 'downloaded-and-opened';
 }
 
@@ -286,7 +255,6 @@ export async function shareRegistrationReceiptPdfOnWhatsApp(shop, staff) {
     }
   }
 
-  const cloudUrl = await uploadPdfBlobToCloud(pdfBlob, filename);
   const phone = `91${String(shop.mobile || '').replace(/\D/g, '').slice(-10)}`;
   const msg = [
     `INMY Business Registration Receipt`,
@@ -297,7 +265,6 @@ export async function shareRegistrationReceiptPdfOnWhatsApp(shop, staff) {
     `Registration Fee Paid: ₹${regFee}`,
     `Offer: 1 Month FREE (30 Days Validity)`,
     `Registered By: ${staff?.name || 'INMY Staff'} (${staff?.mobile || ''})`,
-    ...(cloudUrl ? [`\n📄 Download Receipt PDF: ${cloudUrl}`] : []),
   ].join('\n');
 
   doc.save(filename);

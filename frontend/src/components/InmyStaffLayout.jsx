@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BadgeIndianRupee, Bell, BookOpen, Layers, LayoutDashboard, LogOut, Menu, Store, UserCheck, X } from 'lucide-react';
+import { BadgeIndianRupee, Bell, BookOpen, FileText, Layers, LayoutDashboard, LogOut, Menu, Store, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function InmyStaffLayout() {
@@ -9,9 +9,14 @@ export default function InmyStaffLayout() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isBoomika = String(inmyStaff?.username || '').toLowerCase() === 'boomika';
+
   const navItems = [
     { to: '/inmy-staff/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/inmy-staff/partners', label: 'My Registered Shops', icon: Store },
+    ...(isBoomika
+      ? [{ to: '/inmy-staff/product-billing', label: 'InMyProductBilling', icon: FileText }]
+      : []),
     { to: '/inmy-staff/tasks', label: 'Tasks & Notifications', icon: Bell },
     { to: '/inmy-staff/demo-portals', label: 'Portals (Demo)', icon: Layers },
     ...(inmyStaff?.permissions?.viewEarnings !== false

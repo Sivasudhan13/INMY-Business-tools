@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, Search, Trash2 } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { Image as ImageIcon, Pencil, Plus, Search, Trash2 } from 'lucide-react';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
+import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../lib/exportUtils';
 
@@ -19,6 +20,9 @@ export default function PartnerMenu() {
   const [editing, setEditing] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [itemForm, setItemForm] = useState({ name: '', category: 'Food', price: '', stock: '10' });
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [imageInfo, setImageInfo] = useState('');
 
   async function loadMenu() {
     try {
@@ -76,34 +80,53 @@ export default function PartnerMenu() {
     }
   }
 
+  async function handleImagePick(e) {
+    const raw = e.target.files?.[0];
+    if (!raw) return;
+    const { file, originalSize, compressedSize } = await compressImage(raw, {
+      maxDimension: 640,
+      targetMaxKB: 45,
+    });
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setImageInfo(`${formatBytes(originalSize)} → ${formatBytes(compressedSize)}`);
+  }
+
   async function handleSaveItem(e) {
     e.preventDefault();
     setError('');
     try {
+      const fd = new FormData();
+      fd.append('name', itemForm.name);
+      fd.append('category', itemForm.category);
+      fd.append('price', String(Number(itemForm.price)));
+      if (!editing) {
+        fd.append('stock', String(Number(itemForm.stock || 0)));
+      }
+      if (imageFile) {
+        fd.append('image', imageFile);
+      }
+
       if (editing) {
         await apiRequest(`/partner/products/${editing._id}`, {
           method: 'PUT',
           role: 'partner',
-          body: {
-            name: itemForm.name,
-            category: itemForm.category,
-            price: Number(itemForm.price),
-          },
+          body: fd,
+          isFormData: true,
         });
       } else {
         await apiRequest('/partner/products', {
           method: 'POST',
           role: 'partner',
-          body: {
-            name: itemForm.name,
-            category: itemForm.category,
-            price: Number(itemForm.price),
-            stock: Number(itemForm.stock || 0),
-          },
+          body: fd,
+          isFormData: true,
         });
       }
       setShowForm(false);
       setEditing(null);
+      setImageFile(null);
+      setImagePreview('');
+      setImageInfo('');
       await loadMenu();
     } catch (err) {
       setError(err.message);
@@ -141,6 +164,9 @@ export default function PartnerMenu() {
           type="button"
           onClick={() => {
             setEditing(null);
+            setImageFile(null);
+            setImagePreview('');
+            setImageInfo('');
             setItemForm({
               name: '',
               category: categories[0]?.name || 'Food',
@@ -239,12 +265,25 @@ export default function PartnerMenu() {
               key={p._id}
               className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5"
             >
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500">{p.category}</div>
-                <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
-                <div className="mt-1 text-sm font-semibold text-orange-600">
-                  {formatCurrency(p.price, currency)}
-                  <span className="ml-2 text-xs font-normal text-slate-500">Stock: {p.stock}</span>
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                  {p.imageUrl ? (
+                    <img
+                      src={resolveMediaUrl(p.imageUrl)}
+                      alt={p.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="h-5 w-5 text-slate-400" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-slate-500">{p.category}</div>
+                  <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
+                  <div className="mt-1 text-sm font-semibold text-orange-600">
+                    {formatCurrency(p.price, currency)}
+                    <span className="ml-2 text-xs font-normal text-slate-500">Stock: {p.stock}</span>
+                  </div>
                 </div>
               </div>
 
@@ -265,6 +304,9 @@ export default function PartnerMenu() {
                     type="button"
                     onClick={() => {
                       setEditing(p);
+                      setImageFile(null);
+                      setImagePreview(resolveMediaUrl(p.imageUrl));
+                      setImageInfo('');
                       setItemForm({
                         name: p.name,
                         category: p.category,
@@ -346,6 +388,31 @@ export default function PartnerMenu() {
                     />
                   </div>
                 )}
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Product Image (Auto-compressed to KB)
+                </label>
+                <div className="flex items-center gap-3">
+                  {imagePreview && (
+                    <img
+                      src={imagePreview}
+                      alt="Preview"
+                      className="h-12 w-12 rounded-xl border border-slate-200 object-cover"
+                    />
+                  )}
+                  <div className="flex-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImagePick}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                    />
+                    {imageInfo && (
+                      <p className="mt-1 text-[11px] font-semibold text-emerald-700">{imageInfo}</p>
+                    )}
+                  </div>
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button

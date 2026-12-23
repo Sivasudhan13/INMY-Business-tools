@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, BookOpen, Layers, LayoutDashboard, LogOut, Menu, UserCog, Users, X } from 'lucide-react';
+import { Bell, BookOpen, FileText, Layers, LayoutDashboard, LogOut, Menu, UserCog, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function InmyManagerLayout() {
@@ -12,6 +12,7 @@ export default function InmyManagerLayout() {
   const navItems = [
     { to: '/inmy-manager/dashboard', label: 'Full Overview & Profit', icon: LayoutDashboard },
     { to: '/inmy-manager/team', label: 'INMY Staff & Stores', icon: Users },
+    { to: '/inmy-manager/product-billing', label: 'InMyProductBilling', icon: FileText },
     { to: '/inmy-manager/tasks', label: 'Tasks & Notifications', icon: Bell },
     { to: '/inmy-manager/demo-portals', label: 'Portals (Demo)', icon: Layers },
     { to: '/inmy-manager/notebook', label: 'My Private Notebook', icon: BookOpen },

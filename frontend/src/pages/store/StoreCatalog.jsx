@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus, QrCode, Search, Trash2, X } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { Image as ImageIcon, Pencil, Plus, QrCode, Search, Trash2, X } from 'lucide-react';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
+import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency } from '../../lib/exportUtils';
 import { STORE_CONFIG } from '../../lib/businessConfig';
@@ -38,6 +39,21 @@ export default function StoreCatalog({ businessType = 'retail' }) {
     stock: '20',
   });
   const [error, setError] = useState('');
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState('');
+  const [imageInfo, setImageInfo] = useState('');
+
+  async function handleImagePick(e) {
+    const raw = e.target.files?.[0];
+    if (!raw) return;
+    const { file, originalSize, compressedSize } = await compressImage(raw, {
+      maxDimension: 640,
+      targetMaxKB: 45,
+    });
+    setImageFile(file);
+    setImagePreview(URL.createObjectURL(file));
+    setImageInfo(`${formatBytes(originalSize)} → ${formatBytes(compressedSize)}`);
+  }
 
   async function load() {
     const [catRes, prodRes] = await Promise.all([
@@ -97,20 +113,33 @@ export default function StoreCatalog({ businessType = 'retail' }) {
         wholesalePrice: Number(form.wholesalePrice || 0),
         stock: Number(form.stock || 0),
       };
+      const fd = new FormData();
+      Object.entries(payload).forEach(([k, v]) => {
+        if (v !== undefined && v !== null) fd.append(k, String(v));
+      });
+      if (imageFile) {
+        fd.append('image', imageFile);
+      }
+
       if (editing) {
         await apiRequest(`/partner/products/${editing._id}`, {
           method: 'PUT',
           role: 'partner',
-          body: payload,
+          body: fd,
+          isFormData: true,
         });
       } else {
         await apiRequest('/partner/products', {
           method: 'POST',
           role: 'partner',
-          body: payload,
+          body: fd,
+          isFormData: true,
         });
       }
       setModalOpen(false);
+      setImageFile(null);
+      setImagePreview('');
+      setImageInfo('');
       await load();
     } catch (err) {
       setError(err.message);
@@ -137,6 +166,9 @@ export default function StoreCatalog({ businessType = 'retail' }) {
           type="button"
           onClick={() => {
             setEditing(null);
+            setImageFile(null);
+            setImagePreview('');
+            setImageInfo('');
             setForm({
               name: '',
               category: categories[0]?.name || '',
@@ -216,14 +248,27 @@ export default function StoreCatalog({ businessType = 'retail' }) {
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {filtered.map((p) => (
             <div key={p._id} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5">
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-500">
-                  {p.category} • {p.unit || 'pcs'} {p.barcode ? `• #${p.barcode}` : ''}
+              <div className="flex min-w-0 items-center gap-3">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+                  {p.imageUrl ? (
+                    <img
+                      src={resolveMediaUrl(p.imageUrl)}
+                      alt={p.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon className="h-5 w-5 text-slate-400" />
+                  )}
                 </div>
-                <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
-                <div className={`mt-1 text-sm font-semibold ${cfg.accentText}`}>
-                  {formatCurrency(p.price, currency)}
-                  <span className="ml-2 text-xs font-normal text-slate-500">Stock: {p.stock}</span>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-slate-500">
+                    {p.category} • {p.unit || 'pcs'} {p.barcode ? `• #${p.barcode}` : ''}
+                  </div>
+                  <div className="truncate text-sm font-bold text-slate-900">{p.name}</div>
+                  <div className={`mt-1 text-sm font-semibold ${cfg.accentText}`}>
+                    {formatCurrency(p.price, currency)}
+                    <span className="ml-2 text-xs font-normal text-slate-500">Stock: {p.stock}</span>
+                  </div>
                 </div>
               </div>
               <div className="flex items-center gap-1">
@@ -231,6 +276,9 @@ export default function StoreCatalog({ businessType = 'retail' }) {
                   type="button"
                   onClick={() => {
                     setEditing(p);
+                    setImageFile(null);
+                    setImagePreview(resolveMediaUrl(p.imageUrl));
+                    setImageInfo('');
                     setForm({
                       name: p.name,
                       category: p.category,
@@ -335,6 +383,31 @@ export default function StoreCatalog({ businessType = 'retail' }) {
               {cfg.showWholesalePrice && (
                 <input type="number" step="any" placeholder="Wholesale Price (Optional)" value={form.wholesalePrice} onChange={(e) => setForm({ ...form, wholesalePrice: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
               )}
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  {cfg.itemLabel} Image (Auto-compressed to KB)
+                </label>
+                <div className="flex items-center gap-3">
+                  {imagePreview && (
+                    <img
+                      src={imagePreview}
+                      alt="Preview"
+                      className="h-12 w-12 rounded-xl border border-slate-200 object-cover"
+                    />
+                  )}
+                  <div className="flex-1">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImagePick}
+                      className="w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
+                    />
+                    {imageInfo && (
+                      <p className="mt-1 text-[11px] font-semibold text-emerald-700">{imageInfo}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button type="button" onClick={() => setModalOpen(false)} className="rounded-xl border px-4 py-2 font-semibold">Cancel</button>
                 <button type="submit" className={`rounded-xl px-5 py-2 font-semibold ${cfg.primaryBtn}`}>Save</button>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import ProfileLogoUploadCard from '../../components/ProfileLogoUploadCard';
 
 export default function MedicalSettings() {
   const { partner, setPartner } = useAuth();
@@ -57,6 +58,8 @@ export default function MedicalSettings() {
       </div>
 
       {msg && <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{msg}</div>}
+
+      <ProfileLogoUploadCard />
 
       <form onSubmit={handleSave} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 text-sm">
         <div className="grid gap-4 sm:grid-cols-2">

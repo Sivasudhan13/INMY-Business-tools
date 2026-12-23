@@ -1,5 +1,12 @@
 const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
+export function resolveMediaUrl(url) {
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const origin = API_BASE.startsWith('http') ? API_BASE.replace(/\/api\/?$/, '') : '';
+  return `${origin}${url.startsWith('/') ? url : `/${url}`}`;
+}
+
 export function getToken(role) {
   const key =
     role === 'admin'

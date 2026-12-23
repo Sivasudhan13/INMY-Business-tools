@@ -60,6 +60,7 @@ import InmyManagerDashboard from './pages/inmyManager/InmyManagerDashboard';
 import InmyManagerStaffAndStores from './pages/inmyManager/InmyManagerStaffAndStores';
 import InmyManagerTasksAndAlerts from './pages/inmyManager/InmyManagerTasksAndAlerts';
 import InmyManagerProfile from './pages/inmyManager/InmyManagerProfile';
+import InMyProductBilling from './pages/inmyManager/InMyProductBilling';
 
 const STORE_TYPES = Array.from(
   new Set([
@@ -250,6 +251,7 @@ export default function App() {
             <Route index element={<Navigate to="/inmy-staff/dashboard" replace />} />
             <Route path="dashboard" element={<InmyStaffDashboard />} />
             <Route path="partners" element={<InmyStaffPartners />} />
+            <Route path="product-billing" element={<InMyProductBilling role="inmy_staff" />} />
             <Route path="tasks" element={<InmyStaffTasksAndAlerts />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_staff" />} />
             <Route path="earnings" element={<InmyStaffEarnings />} />
@@ -270,6 +272,7 @@ export default function App() {
             <Route index element={<Navigate to="/inmy-manager/dashboard" replace />} />
             <Route path="dashboard" element={<InmyManagerDashboard />} />
             <Route path="team" element={<InmyManagerStaffAndStores />} />
+            <Route path="product-billing" element={<InMyProductBilling />} />
             <Route path="tasks" element={<InmyManagerTasksAndAlerts />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_manager" />} />
             <Route path="notebook" element={<PersonalNotebook role="inmy_manager" />} />
