@@ -18,7 +18,7 @@ const emptyForm = {
   billingMode: 'package',
   packageKey: 'BASIC',
   packagePaid: true,
-  commissionPercentage: '2',
+  commissionPercentage: '0.5',
 };
 
 export default function InmyStaffPartners() {
@@ -30,10 +30,20 @@ export default function InmyStaffPartners() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const [percentageOptions, setPercentageOptions] = useState([0.5, 0.8, 1]);
   const [saving, setSaving] = useState(false);
 
   const [manageShop, setManageShop] = useState(null);
-  const [manageForm, setManageForm] = useState({ restaurantName: '', ownerName: '', mobile: '', accountStatus: 'active', newPassword: '' });
+  const [manageForm, setManageForm] = useState({
+    restaurantName: '',
+    ownerName: '',
+    mobile: '',
+    accountStatus: 'active',
+    newPassword: '',
+    billingMode: 'package',
+    packageKey: 'BASIC',
+    commissionPercentage: '0.5',
+  });
   const [issueTitle, setIssueTitle] = useState('');
   const [issueDesc, setIssueDesc] = useState('');
   const [receiptShop, setReceiptShop] = useState(null);
@@ -41,8 +51,14 @@ export default function InmyStaffPartners() {
   async function load() {
     setLoading(true);
     try {
-      const res = await apiRequest('/inmy-staff/partners', { role: 'inmy_staff' });
+      const [res, pkgRes] = await Promise.all([
+        apiRequest('/inmy-staff/partners', { role: 'inmy_staff' }),
+        apiRequest('/subscriptions/packages', { role: 'inmy_staff' }).catch(() => ({})),
+      ]);
       setPartners(res.partners || []);
+      if (Array.isArray(pkgRes?.percentageOptions) && pkgRes.percentageOptions.length > 0) {
+        setPercentageOptions(pkgRes.percentageOptions);
+      }
     } finally {
       setLoading(false);
     }
@@ -79,12 +95,16 @@ export default function InmyStaffPartners() {
 
   function openManage(p) {
     setManageShop(p);
+    const b = p.billingInfo || {};
     setManageForm({
       restaurantName: p.restaurantName,
       ownerName: p.ownerName,
       mobile: p.mobile,
       accountStatus: p.accountStatus || 'active',
       newPassword: '',
+      billingMode: b.billingMode || 'package',
+      packageKey: b.planKey && ['BASIC', 'PRO', 'PREMIUM'].includes(b.planKey) ? b.planKey : 'BASIC',
+      commissionPercentage: String(b.commissionPercentage || 0.5),
     });
     setIssueTitle('');
     setIssueDesc('');
@@ -187,7 +207,10 @@ export default function InmyStaffPartners() {
                       <td className="px-4 py-3 text-xs">
                         <div className="font-semibold text-slate-800">{b.planName}</div>
                         <div className="text-[11px] text-slate-500">
-                          {b.billingMode === 'percentage' ? `${b.commissionPercentage}% per order` : `${b.daysLeft} days left`}
+                          {b.daysLeft ?? 0} days left
+                          {Number(b.commissionDue || 0) > 0 && (
+                            <span className="ml-1.5 font-bold text-rose-600">• Due: ₹{Number(b.commissionDue).toFixed(2)}</span>
+                          )}
                         </div>
                       </td>
                       <td className="px-4 py-3">
@@ -260,13 +283,16 @@ export default function InmyStaffPartners() {
               </div>
 
               <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-3 space-y-2">
-                <div className="text-xs font-bold text-slate-800">Billing Model</div>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="text-xs font-bold text-slate-800">Billing Model (3 Options)</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button type="button" onClick={() => setForm({ ...form, billingMode: 'package' })} className={`rounded-lg py-2 text-xs font-bold ${form.billingMode === 'package' ? 'bg-orange-600 text-white' : 'bg-white border border-slate-300'}`}>
                     Monthly Package
                   </button>
                   <button type="button" onClick={() => setForm({ ...form, billingMode: 'percentage' })} className={`rounded-lg py-2 text-xs font-bold ${form.billingMode === 'percentage' ? 'bg-orange-600 text-white' : 'bg-white border border-slate-300'}`}>
-                    Percentage Per Order
+                    Percentage (%)
+                  </button>
+                  <button type="button" onClick={() => setForm({ ...form, billingMode: 'per_bill' })} className={`rounded-lg py-2 text-xs font-bold ${form.billingMode === 'per_bill' ? 'bg-orange-600 text-white' : 'bg-white border border-slate-300'}`}>
+                    ₹1 Per Bill
                   </button>
                 </div>
                 {form.billingMode === 'package' ? (
@@ -281,8 +307,30 @@ export default function InmyStaffPartners() {
                       <span>Payment received (Activate 30 days immediately)</span>
                     </label>
                   </div>
+                ) : form.billingMode === 'per_bill' ? (
+                  <div className="rounded-lg bg-white border border-indigo-200 p-2.5 text-xs text-slate-700">
+                    <strong>₹1 Per Bill</strong> charge accumulated at month-end (+ ₹1,000 Registration &amp; 1 Month Free).
+                  </div>
                 ) : (
-                  <input type="number" step="0.1" min="0" max="100" required placeholder="Commission % per bill" value={form.commissionPercentage} onChange={(e) => setForm({ ...form, commissionPercentage: e.target.value })} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs" />
+                  <div className="space-y-2">
+                    <div className="text-xs font-semibold text-slate-700">Select Commission % per Bill</div>
+                    <div className="flex flex-wrap gap-2">
+                      {percentageOptions.map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setForm({ ...form, commissionPercentage: String(pct) })}
+                          className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                            Number(form.commissionPercentage) === pct
+                              ? 'border-indigo-600 bg-indigo-600 text-white'
+                              : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                          }`}
+                        >
+                          {pct}% per bill
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
 
@@ -320,6 +368,42 @@ export default function InmyStaffPartners() {
                   <option value="suspended">Suspended</option>
                 </select>
                 <input type="text" placeholder="Reset Password (min 6 chars)" value={manageForm.newPassword} onChange={(e) => setManageForm({ ...manageForm, newPassword: e.target.value })} className="rounded-lg border border-slate-300 bg-white px-3 py-2" />
+              </div>
+              <div className="pt-2 border-t border-slate-200 space-y-2">
+                <div className="font-bold text-slate-700">Switch Billing Mode</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <select
+                    value={manageForm.billingMode}
+                    onChange={(e) => setManageForm({ ...manageForm, billingMode: e.target.value })}
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                  >
+                    <option value="package">Monthly Package</option>
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="per_bill">₹1 Per Bill</option>
+                  </select>
+                  {manageForm.billingMode === 'package' && (
+                    <select
+                      value={manageForm.packageKey}
+                      onChange={(e) => setManageForm({ ...manageForm, packageKey: e.target.value })}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 sm:col-span-2"
+                    >
+                      <option value="BASIC">Basic ₹999</option>
+                      <option value="PRO">Pro ₹1,499</option>
+                      <option value="PREMIUM">Premium ₹2,499</option>
+                    </select>
+                  )}
+                  {manageForm.billingMode === 'percentage' && (
+                    <select
+                      value={manageForm.commissionPercentage}
+                      onChange={(e) => setManageForm({ ...manageForm, commissionPercentage: e.target.value })}
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 sm:col-span-2"
+                    >
+                      {percentageOptions.map((pct) => (
+                        <option key={pct} value={pct}>{pct}% per bill</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
               </div>
               <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white">Save Changes</button>
             </form>

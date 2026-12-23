@@ -197,6 +197,12 @@ export default function ReceiptModal({ bill, partner, lowStockWarnings = [], onC
                     <span>{formatCurrency(bill.taxAmount, currency)}</span>
                   </div>
                 )}
+                {Number(bill.platformFee) > 0 && (
+                  <div className="flex justify-between">
+                    <span>Platform Fee</span>
+                    <span>{formatCurrency(bill.platformFee, currency)}</span>
+                  </div>
+                )}
                 <div className="my-1 border-t border-dashed border-slate-400" />
                 <div className="flex justify-between text-sm font-bold">
                   <span>TOTAL</span>

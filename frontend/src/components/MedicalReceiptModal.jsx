@@ -45,6 +45,9 @@ function buildMedicalWhatsAppUrl(sale, partner) {
       ? `Discount: -${currency}${Number(sale.discountAmount).toFixed(2)}`
       : '',
     `GST Included: ${currency}${Number(sale.gstTotal || 0).toFixed(2)}`,
+    Number(sale.platformFee) > 0
+      ? `Platform Fee: ${currency}${Number(sale.platformFee).toFixed(2)}`
+      : '',
     `*Grand Total: ${currency}${Number(sale.totalAmount).toFixed(2)}*`,
   ].filter(Boolean);
 
@@ -307,6 +310,12 @@ export default function MedicalReceiptModal({ sale, partner, onClose }) {
                   <span>GST (Incl.)</span>
                   <span>{formatCurrency(sale.gstTotal, currency)}</span>
                 </div>
+                {Number(sale.platformFee) > 0 && (
+                  <div className="flex justify-between">
+                    <span>Platform Fee</span>
+                    <span>{formatCurrency(sale.platformFee, currency)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-sm font-bold pt-1 border-t border-dashed border-slate-400">
                   <span>TOTAL</span>
                   <span>{formatCurrency(sale.totalAmount, currency)}</span>

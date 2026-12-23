@@ -21,6 +21,7 @@ const platformSettingsSchema = new mongoose.Schema(
       backendCost: { type: Number, default: 0, min: 0 },
       hostingCost: { type: Number, default: 0, min: 0 },
     },
+    percentageOptions: { type: [Number], default: [0.5, 0.8, 1] },
   },
   { timestamps: true }
 );

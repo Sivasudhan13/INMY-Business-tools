@@ -4,6 +4,8 @@ import { apiRequest } from '../lib/api';
 
 export default function AdminPackagesSection() {
   const [packages, setPackages] = useState([]);
+  const [percentageOptions, setPercentageOptions] = useState([0.5, 0.8, 1]);
+  const [newPct, setNewPct] = useState('');
   const [stats, setStats] = useState({ totalPlatformFees: 0, totalBilledCount: 0, activePaidPartners: 0, trialPartners: 0 });
   const [form, setForm] = useState({
     name: '',
@@ -18,6 +20,9 @@ export default function AdminPackagesSection() {
     try {
       const res = await apiRequest('/subscriptions/admin/packages', { role: 'admin' });
       setPackages(res.packages || []);
+      if (Array.isArray(res.percentageOptions) && res.percentageOptions.length > 0) {
+        setPercentageOptions(res.percentageOptions);
+      }
       if (res.stats) setStats(res.stats);
     } catch {
       // ignore
@@ -61,6 +66,24 @@ export default function AdminPackagesSection() {
     await load();
   }
 
+  async function savePercentageOptions(nextList) {
+    const res = await apiRequest('/subscriptions/admin/percentage-options', {
+      method: 'PUT',
+      role: 'admin',
+      body: { percentageOptions: nextList },
+    });
+    setPercentageOptions(res.percentageOptions || nextList);
+    setMsg('Partner percentage options updated.');
+  }
+
+  async function handleAddPct(e) {
+    e.preventDefault();
+    const val = Number(newPct);
+    if (!Number.isFinite(val) || val <= 0 || val > 100) return;
+    await savePercentageOptions([...percentageOptions, val]);
+    setNewPct('');
+  }
+
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
       <div className="flex items-center gap-2">
@@ -93,6 +116,51 @@ export default function AdminPackagesSection() {
       </div>
 
       {msg && <div className="rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-700">{msg}</div>}
+
+      {/* Partner Per-Order Percentage Options */}
+      <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-xs font-bold text-slate-900">Partner Percentage Billing Options</div>
+            <div className="text-[11px] text-slate-500">
+              These percentage presets are shown to Admin, INMY Managers, and INMY Staff when creating a partner
+            </div>
+          </div>
+          <form onSubmit={handleAddPct} className="flex items-center gap-2">
+            <input
+              type="number"
+              step="0.1"
+              min="0.1"
+              max="100"
+              required
+              placeholder="e.g. 0.5 or 1.5"
+              value={newPct}
+              onChange={(e) => setNewPct(e.target.value)}
+              className="w-32 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700">
+              <Plus className="h-3.5 w-3.5" /> Add %
+            </button>
+          </form>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {percentageOptions.map((pct) => (
+            <span key={pct} className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-bold text-indigo-900">
+              {pct}% per bill
+              {percentageOptions.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => savePercentageOptions(percentageOptions.filter((x) => x !== pct))}
+                  className="text-slate-400 hover:text-rose-600"
+                  title="Remove option"
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      </div>
 
       <form onSubmit={handleCreate} className="grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-6">
         <input

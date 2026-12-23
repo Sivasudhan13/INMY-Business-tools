@@ -35,7 +35,7 @@ const emptyForm = {
   billingMode: 'package',
   packageKey: 'BASIC',
   packagePaid: true,
-  commissionPercentage: '2',
+  commissionPercentage: '0.5',
 };
 
 export default function AdminPartners() {
@@ -49,6 +49,7 @@ export default function AdminPartners() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
+  const [percentageOptions, setPercentageOptions] = useState([0.5, 0.8, 1]);
   const [saving, setSaving] = useState(false);
 
   const [resetModal, setResetModal] = useState(null);
@@ -72,6 +73,13 @@ export default function AdminPartners() {
 
   useEffect(() => {
     loadPartners();
+    apiRequest('/subscriptions/packages', { role: 'admin' })
+      .then((res) => {
+        if (Array.isArray(res.percentageOptions) && res.percentageOptions.length > 0) {
+          setPercentageOptions(res.percentageOptions);
+        }
+      })
+      .catch(() => {});
   }, [statusFilter, typeFilter]);
 
   function generateCredentials() {
@@ -343,6 +351,14 @@ export default function AdminPartners() {
                     <td className="px-4 py-3">
                       <div className="font-semibold text-slate-900">{formatCurrency(p.totalSales)}</div>
                       <div className="text-xs text-slate-500">{p.totalBills} bills</div>
+                      {p.subscriptionState && (
+                        <div className="mt-1 text-[11px] font-semibold text-indigo-700">
+                          {p.subscriptionState.planName} • {p.subscriptionState.daysLeft ?? 0}d left
+                          {Number(p.subscriptionState.commissionDue || 0) > 0 && (
+                            <span className="ml-1 text-rose-600">• Due ₹{Number(p.subscriptionState.commissionDue).toFixed(2)}</span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <select
@@ -580,9 +596,9 @@ export default function AdminPartners() {
               {!editing && (
                 <div className="rounded-xl border border-orange-200 bg-orange-50/40 p-3.5 space-y-3">
                   <div className="text-xs font-bold text-slate-800">
-                    Billing Model (Package vs Per-Order Percentage) *
+                    Billing Model (Package vs Percentage vs ₹1 Per Bill) *
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <button
                       type="button"
                       onClick={() => setForm({ ...form, billingMode: 'package' })}
@@ -594,7 +610,7 @@ export default function AdminPartners() {
                     >
                       <div>Monthly Package</div>
                       <div className={`text-[10px] ${form.billingMode === 'package' ? 'text-orange-100' : 'text-slate-500'}`}>
-                        30-day validity (₹999 / ₹1,499 / ₹2,499)
+                        30 days (₹999/₹1,499/₹2,499)
                       </div>
                     </button>
                     <button
@@ -608,7 +624,21 @@ export default function AdminPartners() {
                     >
                       <div>Percentage Per Order</div>
                       <div className={`text-[10px] ${form.billingMode === 'percentage' ? 'text-orange-100' : 'text-slate-500'}`}>
-                        % per bill, settled at month-end
+                        0.5% / 0.8% / 1% per bill
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setForm({ ...form, billingMode: 'per_bill' })}
+                      className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition ${
+                        form.billingMode === 'per_bill'
+                          ? 'border-orange-600 bg-orange-600 text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div>₹1 Per Bill</div>
+                      <div className={`text-[10px] ${form.billingMode === 'per_bill' ? 'text-orange-100' : 'text-slate-500'}`}>
+                        ₹1 charge per bill, month-end
                       </div>
                     </button>
                   </div>
@@ -652,23 +682,43 @@ export default function AdminPartners() {
                         <span>Payment received (Activate 30-day validity immediately; uncheck to require payment on login)</span>
                       </label>
                     </div>
+                  ) : form.billingMode === 'per_bill' ? (
+                    <div className="rounded-xl border border-indigo-200 bg-white p-3 text-xs text-slate-700">
+                      Partner will be charged <strong>₹1 per bill</strong>, accumulated and settled at month-end.
+                    </div>
                   ) : (
-                    <div>
-                      <label className="mb-1 block text-xs font-semibold text-slate-700">
-                        Commission Percentage per Bill (%) *
+                    <div className="space-y-2">
+                      <label className="block text-xs font-semibold text-slate-700">
+                        Select Commission Percentage per Bill (%) *
                       </label>
+                      <div className="flex flex-wrap gap-2">
+                        {percentageOptions.map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => setForm({ ...form, commissionPercentage: String(pct) })}
+                            className={`rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
+                              Number(form.commissionPercentage) === pct
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50'
+                            }`}
+                          >
+                            {pct}%
+                          </button>
+                        ))}
+                      </div>
                       <input
                         type="number"
                         step="0.1"
                         min="0"
                         max="100"
                         required
-                        placeholder="e.g. 2.5"
+                        placeholder="Or enter custom %"
                         value={form.commissionPercentage}
                         onChange={(e) => setForm({ ...form, commissionPercentage: e.target.value })}
                         className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm"
                       />
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="text-[11px] text-slate-500">
                         Partner starts with ₹0 upfront. Commission accumulates on every bill and must be paid at month-end.
                       </p>
                     </div>

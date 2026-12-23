@@ -135,6 +135,13 @@ export function buildBillPdfDoc(bill, partner, isMedical = false) {
     finalY += 6;
   }
 
+  if (Number(bill.platformFee) > 0) {
+    doc.text(`Platform Fee: ${formatMoney(bill.platformFee, currency)}`, 196, finalY, {
+      align: 'right',
+    });
+    finalY += 6;
+  }
+
   doc.setFontSize(13);
   doc.setFont('helvetica', 'bold');
   doc.text(`GRAND TOTAL: ${formatMoney(bill.totalAmount, currency)}`, 196, finalY + 2, {

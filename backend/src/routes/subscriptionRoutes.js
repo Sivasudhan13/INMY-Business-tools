@@ -144,7 +144,12 @@ function computeSubscriptionState(partner) {
   const now = new Date();
   const currentMonth = getMonthKey(now);
   const billingMode =
-    sub.billingMode || (sub.billingCycle === 'percentage' ? 'percentage' : 'package');
+    sub.billingMode ||
+    (sub.billingCycle === 'percentage'
+      ? 'percentage'
+      : sub.billingCycle === 'per_bill'
+        ? 'per_bill'
+        : 'package');
 
   const commissionPercentage = Number(sub.commissionPercentage || 0);
   const commissionDue = Number(sub.commissionDue || 0);
@@ -164,7 +169,7 @@ function computeSubscriptionState(partner) {
     ? new Date(sub.trialEndsAt)
     : new Date(new Date(partner?.createdAt || now).getTime() + 30 * 24 * 60 * 60 * 1000);
 
-  if (billingMode === 'percentage') {
+  if (billingMode === 'percentage' || billingMode === 'per_bill') {
     const billingMonth = sub.billingMonth || currentMonth;
     const isMonthEndOverdue = billingMonth !== currentMonth && commissionDue > 0;
     isBlocked =
@@ -174,9 +179,14 @@ function computeSubscriptionState(partner) {
       isMonthEndOverdue;
     status = isBlocked ? 'PAYMENT_REQUIRED' : 'ACTIVE';
     if (isBlocked) {
-      blockReason = `Month-end percentage commission payment (₹${commissionDue.toFixed(
-        2
-      )}) is pending. Please pay to unlock and use the Partner Dashboard.`;
+      blockReason =
+        billingMode === 'per_bill'
+          ? `Month-end ₹${Number(sub.perBillFee || 1)}/bill payment (₹${commissionDue.toFixed(
+              2
+            )}) is pending. Please pay to unlock and use the Partner Dashboard.`
+          : `Month-end percentage commission payment (₹${commissionDue.toFixed(
+              2
+            )}) is pending. Please pay to unlock and use the Partner Dashboard.`;
     }
     // Days left in current month
     const nextMonthStart = new Date(now.getFullYear(), now.getMonth() + 1, 1);
@@ -219,13 +229,23 @@ function computeSubscriptionState(partner) {
 
   return {
     billingMode,
-    planKey: sub.planKey || (billingMode === 'percentage' ? 'PERCENTAGE' : 'BASIC'),
+    feePayer: sub.feePayer || 'partner',
+    planKey:
+      sub.planKey ||
+      (billingMode === 'percentage' ? 'PERCENTAGE' : billingMode === 'per_bill' ? 'PER_BILL' : 'BASIC'),
     planName:
       sub.planName ||
       (billingMode === 'percentage'
         ? `Per-Order Commission (${commissionPercentage}%)`
-        : 'INMY Business Basic'),
-    billingCycle: billingMode === 'percentage' ? 'percentage' : sub.billingCycle || 'monthly',
+        : billingMode === 'per_bill'
+          ? `₹${Number(sub.perBillFee || 1)} Per Bill`
+          : 'INMY Business Basic'),
+    billingCycle:
+      billingMode === 'percentage'
+        ? 'percentage'
+        : billingMode === 'per_bill'
+          ? 'per_bill'
+          : sub.billingCycle || 'monthly',
     planPrice: Number(sub.planPrice || 0),
     perBillFee: Number(sub.perBillFee || 0),
     monthlyBillLimit,
@@ -269,12 +289,37 @@ router.post('/upload-bill-pdf', pdfUpload.single('pdf'), async (req, res, next) 
   }
 });
 
-// Public / Partner: list active packages
+// Public / Partner / Staff / Manager: list active packages & percentage options
 router.get('/packages', async (_req, res, next) => {
   try {
     await ensureDefaultPackages();
-    const packages = await SubscriptionPackage.find({ isActive: true }).sort({ price: 1 }).lean();
-    return res.json({ packages });
+    const [packages, platform] = await Promise.all([
+      SubscriptionPackage.find({ isActive: true }).sort({ price: 1 }).lean(),
+      PlatformSettings.findOne({ key: 'default' }).select('percentageOptions').lean(),
+    ]);
+    const percentageOptions =
+      Array.isArray(platform?.percentageOptions) && platform.percentageOptions.length > 0
+        ? platform.percentageOptions
+        : [0.5, 0.8, 1];
+    return res.json({ packages, percentageOptions });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Partner: toggle feePayer ('partner' | 'customer') for percentage / per_bill modes
+router.patch('/fee-payer', requirePartnerAuth, async (req, res, next) => {
+  try {
+    const feePayer = req.body.feePayer === 'customer' ? 'customer' : 'partner';
+    const partner = await Partner.findByIdAndUpdate(
+      req.partnerId,
+      { $set: { 'subscription.feePayer': feePayer } },
+      { new: true }
+    ).select('-passwordHash -businessToolsPinHash');
+    return res.json({
+      partner,
+      subscription: computeSubscriptionState(partner),
+    });
   } catch (err) {
     next(err);
   }
@@ -542,12 +587,13 @@ router.post('/pay-commission', requirePartnerAuth, async (req, res, next) => {
   }
 });
 
-// Admin: list all packages & platform billing totals
+// Admin: list all packages, percentage options & platform billing totals
 router.get('/admin/packages', requireAdminAuth, async (_req, res, next) => {
   try {
     await ensureDefaultPackages();
-    const [packages, partnerAgg] = await Promise.all([
+    const [packages, platform, partnerAgg] = await Promise.all([
       SubscriptionPackage.find().sort({ price: 1 }).lean(),
+      PlatformSettings.findOne({ key: 'default' }).select('percentageOptions').lean(),
       Partner.aggregate([
         {
           $group: {
@@ -570,8 +616,13 @@ router.get('/admin/packages', requireAdminAuth, async (_req, res, next) => {
         },
       ]),
     ]);
+    const percentageOptions =
+      Array.isArray(platform?.percentageOptions) && platform.percentageOptions.length > 0
+        ? platform.percentageOptions
+        : [0.5, 0.8, 1];
     return res.json({
       packages,
+      percentageOptions,
       stats: partnerAgg[0] || {
         totalPlatformFees: 0,
         totalCommissionBilled: 0,
@@ -583,6 +634,34 @@ router.get('/admin/packages', requireAdminAuth, async (_req, res, next) => {
         percentagePartners: 0,
       },
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Admin: update available percentage options (e.g. [0.5, 0.8, 1])
+router.put('/admin/percentage-options', requireAdminAuth, async (req, res, next) => {
+  try {
+    const raw = Array.isArray(req.body.percentageOptions) ? req.body.percentageOptions : [];
+    const cleaned = Array.from(
+      new Set(
+        raw
+          .map((n) => Number(n))
+          .filter((n) => Number.isFinite(n) && n > 0 && n <= 100)
+      )
+    ).sort((a, b) => a - b);
+
+    if (cleaned.length === 0) {
+      return res.status(400).json({ message: 'At least one valid percentage option (> 0) is required.' });
+    }
+
+    const platform = await PlatformSettings.findOneAndUpdate(
+      { key: 'default' },
+      { $set: { percentageOptions: cleaned } },
+      { new: true, upsert: true }
+    ).lean();
+
+    return res.json({ percentageOptions: platform.percentageOptions });
   } catch (err) {
     next(err);
   }
@@ -666,7 +745,7 @@ router.put('/admin/partner/:partnerId', requireAdminAuth, async (req, res, next)
     const prevSub = partner.subscription?.toObject?.() || partner.subscription || {};
 
     if (action === 'SWITCH_TO_PERCENTAGE') {
-      const pct = Math.min(100, Math.max(0, Number(commissionPercentage ?? prevSub.commissionPercentage ?? 2)));
+      const pct = Math.min(100, Math.max(0, Number(commissionPercentage ?? prevSub.commissionPercentage ?? 0.5)));
       partner.subscription = {
         ...prevSub,
         billingMode: 'percentage',
@@ -676,6 +755,21 @@ router.put('/admin/partner/:partnerId', requireAdminAuth, async (req, res, next)
         planPrice: 0,
         perBillFee: 0,
         commissionPercentage: pct,
+        billingMonth: prevSub.billingMonth || currentMonth,
+        paymentRequired: false,
+        status: 'ACTIVE',
+      };
+    } else if (action === 'SWITCH_TO_PER_BILL') {
+      const fee = Math.max(0, Number(req.body.perBillFee ?? 1));
+      partner.subscription = {
+        ...prevSub,
+        billingMode: 'per_bill',
+        planKey: 'PER_BILL',
+        planName: `₹${fee} Per Bill`,
+        billingCycle: 'per_bill',
+        planPrice: 0,
+        perBillFee: fee,
+        commissionPercentage: 0,
         billingMonth: prevSub.billingMonth || currentMonth,
         paymentRequired: false,
         status: 'ACTIVE',

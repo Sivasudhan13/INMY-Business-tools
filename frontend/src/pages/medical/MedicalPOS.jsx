@@ -148,6 +148,7 @@ export default function MedicalPOS() {
       });
       setGeneratedSale(res.sale);
       setCart([]);
+      window.dispatchEvent(new Event('inmy:billing-updated'));
       setDiscountValue('');
       setCustomerName('');
       setCustomerMobile('');

@@ -27,6 +27,9 @@ export function buildWhatsAppBillText(bill, partner) {
   if (Number(bill.taxAmount) > 0) {
     lines.push(`Tax (${bill.taxRate || 0}%): ${currency}${Number(bill.taxAmount).toFixed(2)}`);
   }
+  if (Number(bill.platformFee) > 0) {
+    lines.push(`Platform Fee: ${currency}${Number(bill.platformFee).toFixed(2)}`);
+  }
 
   lines.push(`*Total: ${currency}${Number(bill.totalAmount).toFixed(2)}*`);
   lines.push(`Payment: ${bill.paymentMethod || 'CASH'}`);

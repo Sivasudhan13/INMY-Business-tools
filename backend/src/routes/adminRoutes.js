@@ -272,6 +272,7 @@ router.get('/partners', async (req, res, next) => {
         ...p,
         totalBills: agg?.totalBills || 0,
         totalSales: Number((agg?.totalSales || 0).toFixed(2)),
+        subscriptionState: computeSubscriptionState(p),
       };
     });
 
@@ -302,10 +303,11 @@ const createPartnerSchema = z.object({
     .regex(/^\d{4}(\d{2})?$/, 'Business Tools PIN must be 4 or 6 digits')
     .optional(),
   accountStatus: z.enum(['active', 'inactive', 'suspended']).default('active'),
-  billingMode: z.enum(['package', 'percentage']).default('package'),
+  billingMode: z.enum(['package', 'percentage', 'per_bill']).default('package'),
   packageKey: z.string().trim().optional().default('BASIC'),
   packagePaid: z.boolean().optional().default(true),
-  commissionPercentage: z.coerce.number().min(0).max(100).optional().default(2),
+  commissionPercentage: z.coerce.number().min(0).max(100).optional().default(0.5),
+  perBillFee: z.coerce.number().min(0).optional().default(1),
   restaurantDetails: z
     .object({
       fssaiNumber: z.string().trim().optional(),
@@ -361,6 +363,29 @@ router.post('/partners', async (req, res, next) => {
         monthlyBillsUsed: 0,
         staffLimit: 0,
         commissionPercentage: pct,
+        commissionDue: 0,
+        totalCommissionBilled: 0,
+        totalCommissionPaid: 0,
+        totalPackagePaid: 0,
+        billingMonth: currentMonth,
+        paymentRequired: false,
+        status: 'ACTIVE',
+        currentPeriodStart: now,
+        currentPeriodEnd: null,
+      };
+    } else if (parsed.data.billingMode === 'per_bill') {
+      const fee = Math.max(0, Number(parsed.data.perBillFee ?? 1));
+      subscriptionConfig = {
+        billingMode: 'per_bill',
+        planKey: 'PER_BILL',
+        planName: `₹${fee} Per Bill`,
+        billingCycle: 'per_bill',
+        planPrice: 0,
+        perBillFee: fee,
+        monthlyBillLimit: 0,
+        monthlyBillsUsed: 0,
+        staffLimit: 0,
+        commissionPercentage: 0,
         commissionDue: 0,
         totalCommissionBilled: 0,
         totalCommissionPaid: 0,

@@ -313,6 +313,7 @@ export default function StorePOS({ businessType = 'retail' }) {
       setJobDetails('');
       setPaidAmount('');
       setIdempotencyKey(makeKey());
+      window.dispatchEvent(new Event('inmy:billing-updated'));
       await loadCatalog();
     } catch (err) {
       if (!isOnline || err instanceof TypeError || /failed to fetch|network/i.test(err.message || '')) {

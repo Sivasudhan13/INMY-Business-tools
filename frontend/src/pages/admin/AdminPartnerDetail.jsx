@@ -201,6 +201,19 @@ export default function AdminPartnerDetail() {
                   >
                     Set {pctInput}% Per Order
                   </button>
+                  <button
+                    type="button"
+                    disabled={billingBusy}
+                    onClick={() =>
+                      handleBillingAction(
+                        { action: 'SWITCH_TO_PER_BILL', perBillFee: 1 },
+                        'Switched partner to ₹1 Per Bill.'
+                      )
+                    }
+                    className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                  >
+                    Set ₹1 Per Bill
+                  </button>
                   {!isPkg && (
                     <button
                       type="button"

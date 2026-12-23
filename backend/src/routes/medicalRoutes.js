@@ -961,7 +961,7 @@ router.post('/sales', requireStaffPermission('billing'), async (req, res, next) 
         message: `Monthly bill limit (${subState.monthlyBillLimit}) reached for ${subState.planName}. Please upgrade your package.`,
       });
     }
-    const platformFee = subState.billingMode === 'package' ? subState.perBillFee : 0;
+    let platformFee = subState.billingMode === 'package' ? subState.perBillFee : 0;
     const schema = z.object({
       customerId: z.string().optional().nullable(),
       customerName: z.string().trim().optional(),
@@ -1129,7 +1129,19 @@ router.post('/sales', requireStaffPermission('billing'), async (req, res, next) 
       discountAmount = Number(Math.min(Math.max(discountValue, 0), subtotal).toFixed(2));
     }
 
-    const totalAmount = Number(Math.max(0, subtotal - discountAmount + platformFee).toFixed(2));
+    const baseTotal = Math.max(0, subtotal - discountAmount);
+    const platformCharge =
+      subState.billingMode === 'percentage'
+        ? Number(((baseTotal * Number(subState.commissionPercentage || 0)) / 100).toFixed(2))
+        : subState.billingMode === 'per_bill'
+          ? Number(subState.perBillFee || 1)
+          : 0;
+    platformFee =
+      (subState.billingMode === 'percentage' || subState.billingMode === 'per_bill') &&
+      subState.feePayer === 'customer'
+        ? platformCharge
+        : 0;
+    const totalAmount = Number((baseTotal + platformFee).toFixed(2));
     const finalPaid = paidAmount !== undefined ? Math.min(paidAmount, totalAmount) : totalAmount;
     const balanceAmount = Number(Math.max(0, totalAmount - finalPaid).toFixed(2));
 
@@ -1179,13 +1191,22 @@ router.post('/sales', requireStaffPermission('billing'), async (req, res, next) 
     const PartnerModel = require('../models/Partner');
     const currentMonth = new Date().toISOString().slice(0, 7);
     if (subState.billingMode === 'percentage') {
-      const commission = Number(
-        ((totalAmount * Number(subState.commissionPercentage || 0)) / 100).toFixed(2)
-      );
       await PartnerModel.findByIdAndUpdate(partnerId, {
         $inc: {
-          'subscription.commissionDue': commission,
-          'subscription.totalCommissionBilled': commission,
+          'subscription.commissionDue': platformCharge,
+          'subscription.totalCommissionBilled': platformCharge,
+          'subscription.billedCount': 1,
+        },
+        $set: {
+          'subscription.billingMonth': req.partner.subscription?.billingMonth || currentMonth,
+        },
+      });
+    } else if (subState.billingMode === 'per_bill') {
+      await PartnerModel.findByIdAndUpdate(partnerId, {
+        $inc: {
+          'subscription.commissionDue': platformCharge,
+          'subscription.totalCommissionBilled': platformCharge,
+          'subscription.platformFeeCollected': platformCharge,
           'subscription.billedCount': 1,
         },
         $set: {

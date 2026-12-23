@@ -634,12 +634,23 @@ router.post('/bills', async (req, res, next) => {
         message: `Monthly bill limit (${subState.monthlyBillLimit}) reached for ${subState.planName}. Please upgrade your package.`,
       });
     }
-    const platformFee = subState.billingMode === 'package' ? subState.perBillFee : 0;
-
     const taxableAmount = Math.max(0, subtotal - discountAmount);
     const taxRate = Number(req.partner.settings?.taxRate || 0);
     const taxAmount = Number(((taxableAmount * taxRate) / 100).toFixed(2));
-    const totalAmount = Number((taxableAmount + taxAmount + platformFee).toFixed(2));
+    const baseTotal = taxableAmount + taxAmount;
+
+    const platformCharge =
+      subState.billingMode === 'percentage'
+        ? Number(((baseTotal * Number(subState.commissionPercentage || 0)) / 100).toFixed(2))
+        : subState.billingMode === 'per_bill'
+          ? Number(subState.perBillFee || 1)
+          : 0;
+    const platformFee =
+      (subState.billingMode === 'percentage' || subState.billingMode === 'per_bill') &&
+      subState.feePayer === 'customer'
+        ? platformCharge
+        : 0;
+    const totalAmount = Number((baseTotal + platformFee).toFixed(2));
 
     const invoiceNumber = await generateUniqueInvoiceNumber(
       partnerId,
@@ -673,13 +684,22 @@ router.post('/bills', async (req, res, next) => {
 
     const currentMonth = new Date().toISOString().slice(0, 7);
     if (subState.billingMode === 'percentage') {
-      const commission = Number(
-        ((totalAmount * Number(subState.commissionPercentage || 0)) / 100).toFixed(2)
-      );
       await Partner.findByIdAndUpdate(partnerId, {
         $inc: {
-          'subscription.commissionDue': commission,
-          'subscription.totalCommissionBilled': commission,
+          'subscription.commissionDue': platformCharge,
+          'subscription.totalCommissionBilled': platformCharge,
+          'subscription.billedCount': 1,
+        },
+        $set: {
+          'subscription.billingMonth': req.partner.subscription?.billingMonth || currentMonth,
+        },
+      });
+    } else if (subState.billingMode === 'per_bill') {
+      await Partner.findByIdAndUpdate(partnerId, {
+        $inc: {
+          'subscription.commissionDue': platformCharge,
+          'subscription.totalCommissionBilled': platformCharge,
+          'subscription.platformFeeCollected': platformCharge,
           'subscription.billedCount': 1,
         },
         $set: {

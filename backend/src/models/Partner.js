@@ -85,14 +85,19 @@ const partnerSchema = new mongoose.Schema(
     subscription: {
       billingMode: {
         type: String,
-        enum: ['package', 'percentage'],
+        enum: ['package', 'percentage', 'per_bill'],
         default: 'package',
+      },
+      feePayer: {
+        type: String,
+        enum: ['partner', 'customer'],
+        default: 'partner',
       },
       planKey: { type: String, default: 'BASIC' },
       planName: { type: String, default: 'INMY Business Basic' },
       billingCycle: {
         type: String,
-        enum: ['trial', 'monthly', 'yearly', 'pay_per_bill', 'percentage'],
+        enum: ['trial', 'monthly', 'yearly', 'pay_per_bill', 'percentage', 'per_bill'],
         default: 'monthly',
       },
       planPrice: { type: Number, default: 999, min: 0 },

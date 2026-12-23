@@ -274,6 +274,7 @@ export default function PartnerPOS() {
       });
       setPaidAmount('');
       clearCart();
+      window.dispatchEvent(new Event('inmy:billing-updated'));
       await loadCatalog();
     } catch (err) {
       if (!isOnline || err instanceof TypeError || /failed to fetch|network/i.test(err.message || '')) {

@@ -341,7 +341,9 @@ function sanitizePartnerForInmyStaff(p) {
       planKey: subState.planKey,
       planName: subState.planName,
       planPrice: subState.planPrice,
+      perBillFee: subState.perBillFee,
       commissionPercentage: subState.commissionPercentage,
+      commissionDue: subState.commissionDue,
       status: subState.status,
       isBlocked: subState.isBlocked,
       daysLeft: subState.daysLeft,
@@ -456,10 +458,11 @@ router.post('/partners', requireInmyStaffAuth, async (req, res, next) => {
         .max(40)
         .regex(/^[a-zA-Z0-9_.-]+$/),
       password: z.string().min(6, 'Password must be at least 6 characters'),
-      billingMode: z.enum(['package', 'percentage']).default('package'),
+      billingMode: z.enum(['package', 'percentage', 'per_bill']).default('package'),
       packageKey: z.string().trim().optional().default('BASIC'),
       packagePaid: z.boolean().optional().default(true),
-      commissionPercentage: z.coerce.number().min(0).max(100).optional().default(2),
+      commissionPercentage: z.coerce.number().min(0).max(100).optional().default(0.5),
+      perBillFee: z.coerce.number().min(0).optional().default(1),
     });
 
     const parsed = schema.safeParse(req.body);
@@ -496,6 +499,31 @@ router.post('/partners', requireInmyStaffAuth, async (req, res, next) => {
         monthlyBillsUsed: 0,
         staffLimit: 0,
         commissionPercentage: pct,
+        commissionDue: 0,
+        totalCommissionBilled: 0,
+        totalCommissionPaid: 0,
+        totalPackagePaid: 0,
+        registrationFee: 1000,
+        registrationFeePaid: true,
+        registrationReceiptNumber: receiptNumber,
+        registeredAt: now,
+        billingMonth: currentMonth,
+        paymentRequired: false,
+        status: 'ACTIVE',
+        trialEndsAt: freeTrialEnd,
+        currentPeriodStart: now,
+        currentPeriodEnd: freeTrialEnd,
+      };
+    } else if (d.billingMode === 'per_bill') {
+      const fee = Math.max(0, Number(d.perBillFee ?? 1));
+      subscriptionConfig = {
+        billingMode: 'per_bill',
+        planKey: 'PER_BILL',
+        planName: `₹${fee} Per Bill • ₹1,000 Reg + 1 Month Free`,
+        billingCycle: 'per_bill',
+        planPrice: 0,
+        perBillFee: fee,
+        commissionPercentage: 0,
         commissionDue: 0,
         totalCommissionBilled: 0,
         totalCommissionPaid: 0,
@@ -624,7 +652,7 @@ router.put('/partners/:id', requireInmyStaffAuth, async (req, res, next) => {
       return res.status(404).json({ message: 'Partner not found in your registered shops.' });
     }
 
-    const { restaurantName, ownerName, mobile, email, address, gstin, accountStatus, newPassword } = req.body;
+    const { restaurantName, ownerName, mobile, email, address, gstin, accountStatus, newPassword, billingMode, packageKey, commissionPercentage, perBillFee } = req.body;
     if (restaurantName !== undefined) partner.restaurantName = String(restaurantName).trim();
     if (ownerName !== undefined) partner.ownerName = String(ownerName).trim();
     if (mobile !== undefined) partner.mobile = String(mobile).trim();
@@ -637,6 +665,63 @@ router.put('/partners/:id', requireInmyStaffAuth, async (req, res, next) => {
     }
     if (newPassword && String(newPassword).length >= 6) {
       partner.passwordHash = await bcrypt.hash(String(newPassword), 10);
+    }
+    if (billingMode && ['package', 'percentage', 'per_bill'].includes(billingMode)) {
+      await ensureDefaultPackages();
+      const prevSub = partner.subscription?.toObject?.() || partner.subscription || {};
+      const now = new Date();
+      const currentMonth = now.toISOString().slice(0, 7);
+      if (billingMode === 'percentage') {
+        const pct = Math.min(100, Math.max(0, Number(commissionPercentage ?? 0.5)));
+        partner.subscription = {
+          ...prevSub,
+          billingMode: 'percentage',
+          planKey: 'PERCENTAGE',
+          planName: `Per-Order Commission (${pct}%)`,
+          billingCycle: 'percentage',
+          planPrice: 0,
+          perBillFee: 0,
+          commissionPercentage: pct,
+          billingMonth: prevSub.billingMonth || currentMonth,
+          paymentRequired: false,
+          status: 'ACTIVE',
+        };
+      } else if (billingMode === 'per_bill') {
+        const fee = Math.max(0, Number(perBillFee ?? 1));
+        partner.subscription = {
+          ...prevSub,
+          billingMode: 'per_bill',
+          planKey: 'PER_BILL',
+          planName: `₹${fee} Per Bill`,
+          billingCycle: 'per_bill',
+          planPrice: 0,
+          perBillFee: fee,
+          commissionPercentage: 0,
+          billingMonth: prevSub.billingMonth || currentMonth,
+          paymentRequired: false,
+          status: 'ACTIVE',
+        };
+      } else {
+        const pkg =
+          (await SubscriptionPackage.findOne({ key: String(packageKey || 'BASIC').toUpperCase() }).lean()) ||
+          (await SubscriptionPackage.findOne({ key: 'BASIC' }).lean());
+        const periodDays = Number(pkg?.durationDays || 30);
+        partner.subscription = {
+          ...prevSub,
+          billingMode: 'package',
+          planKey: pkg?.key || 'BASIC',
+          planName: pkg?.name || 'INMY Business Basic',
+          billingCycle: pkg?.billingCycle || 'monthly',
+          planPrice: Number(pkg?.price ?? 999),
+          perBillFee: 0,
+          monthlyBillLimit: Number(pkg?.monthlyBillLimit ?? 1500),
+          staffLimit: Number(pkg?.staffLimit ?? 2),
+          paymentRequired: false,
+          status: 'ACTIVE',
+          currentPeriodStart: now,
+          currentPeriodEnd: new Date(now.getTime() + periodDays * 24 * 60 * 60 * 1000),
+        };
+      }
     }
 
     await partner.save();

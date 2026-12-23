@@ -174,6 +174,7 @@ export function printViaBrowser(bill, partner, paperWidth = '80mm') {
       <div class="row"><span>Subtotal</span><span>${currency}${Number(bill.subtotal).toFixed(2)}</span></div>
       ${Number(bill.discountAmount) > 0 ? `<div class="row"><span>Discount</span><span>-${currency}${Number(bill.discountAmount).toFixed(2)}</span></div>` : ''}
       ${Number(bill.taxAmount) > 0 ? `<div class="row"><span>Tax (${bill.taxRate || 0}%)</span><span>${currency}${Number(bill.taxAmount).toFixed(2)}</span></div>` : ''}
+      ${Number(bill.platformFee) > 0 ? `<div class="row"><span>Platform Fee</span><span>${currency}${Number(bill.platformFee).toFixed(2)}</span></div>` : ''}
       <div class="hr"></div>
       <div class="row bold" style="font-size:14px;"><span>TOTAL</span><span>${currency}${Number(bill.totalAmount).toFixed(2)}</span></div>
       <div class="row"><span>Payment</span><span>${escapeHtml(bill.paymentMethod || 'CASH')}</span></div>

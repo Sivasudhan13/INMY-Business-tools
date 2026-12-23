@@ -34,8 +34,19 @@ export default function SubscriptionGate({ children, onLogout }) {
     }
   }
 
+  async function refreshBillingOnly() {
+    try {
+      const res = await apiRequest('/subscriptions/my', { role: 'partner' });
+      if (res?.subscription) setSub(res.subscription);
+    } catch {
+      // ignore
+    }
+  }
+
   useEffect(() => {
     load();
+    window.addEventListener('inmy:billing-updated', refreshBillingOnly);
+    return () => window.removeEventListener('inmy:billing-updated', refreshBillingOnly);
   }, []);
 
   async function handlePayPackage(pkg) {
@@ -53,6 +64,21 @@ export default function SubscriptionGate({ children, onLogout }) {
       setSub(res.subscription);
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleToggleFeePayer(nextFeePayer) {
+    setBusy(true);
+    try {
+      const res = await apiRequest('/subscriptions/fee-payer', {
+        method: 'PATCH',
+        role: 'partner',
+        body: { feePayer: nextFeePayer },
+      });
+      if (res.partner) setPartner(res.partner);
+      if (res.subscription) setSub(res.subscription);
     } finally {
       setBusy(false);
     }
@@ -100,6 +126,66 @@ export default function SubscriptionGate({ children, onLogout }) {
                 Exit Demo
               </button>
             )}
+          </div>
+        )}
+        {!sub?.isDemoShowcase && sub && (sub.billingMode === 'percentage' || sub.billingMode === 'per_bill') && (
+          <div className="mb-4 rounded-2xl border border-indigo-200 bg-gradient-to-r from-indigo-50 via-white to-orange-50 p-4 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+                    {sub.billingMode === 'per_bill'
+                      ? `₹${sub.perBillFee || 1} Per Bill`
+                      : `Percentage (${sub.commissionPercentage}% per bill)`}
+                  </span>
+                  <span className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
+                    {sub.daysLeft ?? 0} day(s) remaining
+                  </span>
+                </div>
+                <div className="text-xs text-slate-600">
+                  Bills Generated: <strong className="text-slate-900">{sub.billedCount || 0}</strong> • Live Platform Charges Due:{' '}
+                  <strong className="text-rose-700 text-sm">₹{Number(sub.commissionDue || 0).toFixed(2)}</strong>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleToggleFeePayer('partner')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      (sub.feePayer || 'partner') === 'partner'
+                        ? 'bg-slate-900 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Partner Pays
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => handleToggleFeePayer('customer')}
+                    className={`rounded-lg px-2.5 py-1 transition ${
+                      sub.feePayer === 'customer'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    Add to Customer Bill
+                  </button>
+                </div>
+                {Number(sub.commissionDue || 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handlePayCommission}
+                    className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                  >
+                    Pay ₹{Number(sub.commissionDue || 0).toFixed(2)} Now
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
         )}
         {(notifications.length > 0 || supportContacts?.staff || supportContacts?.manager) && (
@@ -170,13 +256,15 @@ export default function SubscriptionGate({ children, onLogout }) {
           </div>
         )}
 
-        {sub.billingMode === 'percentage' && (
+        {(sub.billingMode === 'percentage' || sub.billingMode === 'per_bill') && (
           <div className="rounded-2xl border border-amber-200 bg-amber-50 p-5 flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-amber-600 mt-0.5" />
               <div>
                 <div className="text-sm font-bold text-slate-900">
-                  Month-End Per-Order Commission Due ({sub.commissionPercentage}% per bill)
+                  {sub.billingMode === 'per_bill'
+                    ? `Month-End Per-Bill Charges Due (₹${sub.perBillFee || 1} per bill)`
+                    : `Month-End Per-Order Commission Due (${sub.commissionPercentage}% per bill)`}
                 </div>
                 <div className="text-xs text-slate-600 mt-0.5">
                   Pending Amount: <span className="font-extrabold text-slate-900">₹{Number(sub.commissionDue || 0).toFixed(2)}</span>
