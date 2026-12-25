@@ -1,0 +1,487 @@
+const express = require('express');
+const {
+  requireAdminAuth,
+  requireInmyManagerAuth,
+  requireInmyStaffAuth,
+} = require('../middleware/auth');
+const FollowUpLead = require('../models/FollowUpLead');
+const ProductProjectRecord = require('../models/ProductProjectRecord');
+const PrivateDirectPayout = require('../models/PrivateDirectPayout');
+const InmyStaff = require('../models/InmyStaff');
+const InmyManager = require('../models/InmyManager');
+
+const router = express.Router();
+
+function normalizeLeadsInput(body) {
+  const rawList = Array.isArray(body.leads) ? body.leads : [body];
+  return rawList
+    .map((item) => ({
+      customerName: String(item.customerName || item.name || '').trim(),
+      businessName: String(item.businessName || item.shopName || '').trim(),
+      mobile: String(item.mobile || item.phone || '').trim(),
+      city: String(item.city || '').trim(),
+      category: String(item.category || '').trim(),
+      feedback: String(item.feedback || item.notes || '').trim(),
+      dailyTargetDate: String(item.dailyTargetDate || body.dailyTargetDate || new Date().toISOString().slice(0, 10)),
+    }))
+    .filter((l) => l.customerName && l.mobile);
+}
+
+// =====================================================================
+// 1. FOLLOW-UPS (Admin, Manager, Staff)
+// =====================================================================
+
+router.get('/admin/followups', requireAdminAuth, async (req, res, next) => {
+  try {
+    const filter = {};
+    if (req.query.staffId) filter.assignedStaffId = req.query.staffId;
+    if (req.query.managerId) filter.assignedManagerId = req.query.managerId;
+    if (req.query.status && req.query.status !== 'ALL') filter.status = req.query.status;
+
+    const [followups, staffList, managers] = await Promise.all([
+      FollowUpLead.find(filter)
+        .populate('assignedStaffId', 'name mobile username')
+        .populate('assignedManagerId', 'name mobile username')
+        .sort({ createdAt: -1 })
+        .limit(500)
+        .lean(),
+      InmyStaff.find({ isActive: true }).select('name mobile username managerId').sort({ name: 1 }).lean(),
+      InmyManager.find({ isActive: true }).select('name mobile username').sort({ name: 1 }).lean(),
+    ]);
+
+    return res.json({ followups, staffList, managers });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/followups', requireAdminAuth, async (req, res, next) => {
+  try {
+    const leads = normalizeLeadsInput(req.body);
+    if (leads.length === 0) {
+      return res.status(400).json({ message: 'At least one valid lead with name and mobile is required' });
+    }
+
+    const assignedRole = req.body.assignedRole === 'inmy_manager' ? 'inmy_manager' : 'inmy_staff';
+    const assignedStaffId = assignedRole === 'inmy_staff' ? req.body.assignedStaffId || null : null;
+    const assignedManagerId = assignedRole === 'inmy_manager' ? req.body.assignedManagerId || null : null;
+
+    if (assignedRole === 'inmy_staff' && !assignedStaffId) {
+      return res.status(400).json({ message: 'Please select an INMY Staff to assign' });
+    }
+    if (assignedRole === 'inmy_manager' && !assignedManagerId) {
+      return res.status(400).json({ message: 'Please select an INMY Manager to assign' });
+    }
+
+    const docs = await FollowUpLead.insertMany(
+      leads.map((l) => ({
+        ...l,
+        assignedRole,
+        assignedStaffId,
+        assignedManagerId,
+        assignedByRole: 'admin',
+        assignedByName: req.admin?.name || 'Admin',
+        status: 'PENDING',
+      }))
+    );
+
+    return res.status(201).json({ count: docs.length, followups: docs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/manager/followups', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    const teamStaff = await InmyStaff.find({ managerId: req.inmyManagerId, isActive: true })
+      .select('name mobile username')
+      .sort({ name: 1 })
+      .lean();
+    const staffIds = teamStaff.map((s) => s._id);
+
+    const filter = {
+      $or: [
+        { assignedManagerId: req.inmyManagerId },
+        ...(staffIds.length > 0 ? [{ assignedStaffId: { $in: staffIds } }] : []),
+      ],
+    };
+    if (req.query.staffId) {
+      filter.assignedStaffId = req.query.staffId;
+    }
+
+    const followups = await FollowUpLead.find(filter)
+      .populate('assignedStaffId', 'name mobile username')
+      .populate('assignedManagerId', 'name mobile username')
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+
+    return res.json({ followups, staffList: teamStaff });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/manager/followups', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    const leads = normalizeLeadsInput(req.body);
+    if (leads.length === 0) {
+      return res.status(400).json({ message: 'At least one valid lead with name and mobile is required' });
+    }
+
+    const assignToSelf = req.body.assignedRole === 'inmy_manager' || !req.body.assignedStaffId;
+    const assignedRole = assignToSelf ? 'inmy_manager' : 'inmy_staff';
+    const assignedStaffId = assignToSelf ? null : req.body.assignedStaffId;
+    const assignedManagerId = assignToSelf ? req.inmyManagerId : null;
+
+    const docs = await FollowUpLead.insertMany(
+      leads.map((l) => ({
+        ...l,
+        assignedRole,
+        assignedStaffId,
+        assignedManagerId,
+        assignedByRole: 'inmy_manager',
+        assignedByName: req.inmyManager?.name || 'Manager',
+        status: 'PENDING',
+      }))
+    );
+
+    return res.status(201).json({ count: docs.length, followups: docs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/manager/followups/:id', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    const lead = await FollowUpLead.findById(req.params.id);
+    if (!lead) return res.status(404).json({ message: 'Follow-up lead not found' });
+
+    const nextStatus = req.body.status || lead.status;
+    const nextFeedback = req.body.feedback !== undefined ? String(req.body.feedback) : lead.feedback;
+    lead.status = nextStatus;
+    lead.feedback = nextFeedback;
+    if (req.body.nextFollowUpDate !== undefined) lead.nextFollowUpDate = String(req.body.nextFollowUpDate);
+    lead.lastCalledAt = new Date();
+    lead.history.push({
+      status: nextStatus,
+      feedback: nextFeedback,
+      updatedByRole: 'inmy_manager',
+      updatedByName: req.inmyManager?.name || 'Manager',
+    });
+    await lead.save();
+
+    return res.json({ followup: lead });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/staff/followups', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const followups = await FollowUpLead.find({ assignedStaffId: req.inmyStaffId })
+      .sort({ createdAt: -1 })
+      .limit(500)
+      .lean();
+    return res.json({ followups });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/staff/followups', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const leads = normalizeLeadsInput(req.body);
+    if (leads.length === 0) {
+      return res.status(400).json({ message: 'Customer name and mobile are required' });
+    }
+    const doc = await FollowUpLead.create({
+      ...leads[0],
+      assignedRole: 'inmy_staff',
+      assignedStaffId: req.inmyStaffId,
+      assignedByRole: 'inmy_staff',
+      assignedByName: req.inmyStaff?.name || 'Staff',
+      status: req.body.status || 'PENDING',
+    });
+    return res.status(201).json({ followup: doc });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/staff/followups/:id', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const lead = await FollowUpLead.findOne({ _id: req.params.id, assignedStaffId: req.inmyStaffId });
+    if (!lead) return res.status(404).json({ message: 'Follow-up lead not found' });
+
+    const nextStatus = req.body.status || lead.status;
+    const nextFeedback = req.body.feedback !== undefined ? String(req.body.feedback) : lead.feedback;
+    lead.status = nextStatus;
+    lead.feedback = nextFeedback;
+    if (req.body.nextFollowUpDate !== undefined) lead.nextFollowUpDate = String(req.body.nextFollowUpDate);
+    lead.lastCalledAt = new Date();
+    lead.history.push({
+      status: nextStatus,
+      feedback: nextFeedback,
+      updatedByRole: 'inmy_staff',
+      updatedByName: req.inmyStaff?.name || 'Staff',
+    });
+    await lead.save();
+
+    return res.json({ followup: lead });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =====================================================================
+// 2. PRODUCT MANAGEMENT (Local Software Bills + Admin-Only Cloud/Infra)
+// =====================================================================
+
+router.get('/admin/products', requireAdminAuth, async (_req, res, next) => {
+  try {
+    const records = await ProductProjectRecord.find()
+      .populate('assignedStaffId', 'name mobile username')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ records });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/products', requireAdminAuth, async (req, res, next) => {
+  try {
+    const totalAmount = Math.max(0, Number(req.body.totalAmount || 0));
+    const advancePaid = Math.min(totalAmount, Math.max(0, Number(req.body.advancePaid || 0)));
+    const record = await ProductProjectRecord.create({
+      invoiceNumber: req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`,
+      clientName: String(req.body.clientName || '').trim(),
+      businessName: String(req.body.businessName || '').trim(),
+      mobile: String(req.body.mobile || '').trim(),
+      email: String(req.body.email || '').trim(),
+      projectUrl: String(req.body.projectUrl || '').trim(),
+      modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
+      totalAmount,
+      advancePaid,
+      balanceDue: Math.max(0, totalAmount - advancePaid),
+      notes: String(req.body.notes || '').trim(),
+      createdByRole: 'admin',
+      createdById: req.adminId,
+      createdByName: req.admin?.name || 'Admin',
+      adminInfra: req.body.adminInfra || {},
+    });
+    return res.status(201).json({ record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/admin/products/:id', requireAdminAuth, async (req, res, next) => {
+  try {
+    const record = await ProductProjectRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ message: 'Product record not found' });
+
+    const fields = ['invoiceNumber', 'clientName', 'businessName', 'mobile', 'email', 'projectUrl', 'notes'];
+    for (const f of fields) {
+      if (req.body[f] !== undefined) record[f] = String(req.body[f]).trim();
+    }
+    if (Array.isArray(req.body.modulesSold)) record.modulesSold = req.body.modulesSold;
+    if (req.body.totalAmount !== undefined || req.body.advancePaid !== undefined) {
+      const total = Math.max(0, Number(req.body.totalAmount ?? record.totalAmount));
+      const adv = Math.min(total, Math.max(0, Number(req.body.advancePaid ?? record.advancePaid)));
+      record.totalAmount = total;
+      record.advancePaid = adv;
+      record.balanceDue = Math.max(0, total - adv);
+    }
+    if (req.body.adminInfra) {
+      record.adminInfra = { ...(record.adminInfra?.toObject?.() || record.adminInfra || {}), ...req.body.adminInfra };
+    }
+    await record.save();
+    return res.json({ record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/admin/products/:id', requireAdminAuth, async (req, res, next) => {
+  try {
+    await ProductProjectRecord.findByIdAndDelete(req.params.id);
+    return res.json({ message: 'Deleted' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/manager/products', requireInmyManagerAuth, async (_req, res, next) => {
+  try {
+    // Strictly exclude adminInfra from Manager responses
+    const records = await ProductProjectRecord.find()
+      .select('-adminInfra')
+      .populate('assignedStaffId', 'name mobile username')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ records });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/manager/products', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    const totalAmount = Math.max(0, Number(req.body.totalAmount || 0));
+    const advancePaid = Math.min(totalAmount, Math.max(0, Number(req.body.advancePaid || 0)));
+    const record = await ProductProjectRecord.create({
+      invoiceNumber: req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`,
+      clientName: String(req.body.clientName || '').trim(),
+      businessName: String(req.body.businessName || '').trim(),
+      mobile: String(req.body.mobile || '').trim(),
+      email: String(req.body.email || '').trim(),
+      projectUrl: String(req.body.projectUrl || '').trim(),
+      modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
+      totalAmount,
+      advancePaid,
+      balanceDue: Math.max(0, totalAmount - advancePaid),
+      notes: String(req.body.notes || '').trim(),
+      createdByRole: 'inmy_manager',
+      createdById: req.inmyManagerId,
+      createdByName: req.inmyManager?.name || 'Manager',
+      assignedStaffId: req.body.assignedStaffId || null,
+    });
+    const safe = record.toObject();
+    delete safe.adminInfra;
+    return res.status(201).json({ record: safe });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    // Strictly exclude adminInfra from Staff responses
+    const records = await ProductProjectRecord.find({
+      $or: [{ createdById: req.inmyStaffId }, { assignedStaffId: req.inmyStaffId }],
+    })
+      .select('-adminInfra')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ records });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const totalAmount = Math.max(0, Number(req.body.totalAmount || 0));
+    const advancePaid = Math.min(totalAmount, Math.max(0, Number(req.body.advancePaid || 0)));
+    const record = await ProductProjectRecord.create({
+      invoiceNumber: req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`,
+      clientName: String(req.body.clientName || '').trim(),
+      businessName: String(req.body.businessName || '').trim(),
+      mobile: String(req.body.mobile || '').trim(),
+      email: String(req.body.email || '').trim(),
+      projectUrl: String(req.body.projectUrl || '').trim(),
+      modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
+      totalAmount,
+      advancePaid,
+      balanceDue: Math.max(0, totalAmount - advancePaid),
+      notes: String(req.body.notes || '').trim(),
+      createdByRole: 'inmy_staff',
+      createdById: req.inmyStaffId,
+      createdByName: req.inmyStaff?.name || 'Staff',
+      assignedStaffId: req.inmyStaffId,
+    });
+    const safe = record.toObject();
+    delete safe.adminInfra;
+    return res.status(201).json({ record: safe });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =====================================================================
+// 3. PRIVATE DIRECT PAYOUTS (Admin -> Staff hidden from Manager; Admin <-> Manager private)
+// =====================================================================
+
+router.get('/admin/private-payouts', requireAdminAuth, async (req, res, next) => {
+  try {
+    const filter = {};
+    if (req.query.recipientRole) filter.recipientRole = req.query.recipientRole;
+    if (req.query.recipientId) filter.recipientId = req.query.recipientId;
+
+    const payouts = await PrivateDirectPayout.find(filter).sort({ paidAt: -1 }).limit(200).lean();
+    return res.json({ payouts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/private-payouts', requireAdminAuth, async (req, res, next) => {
+  try {
+    const recipientRole = req.body.recipientRole === 'inmy_manager' ? 'inmy_manager' : 'inmy_staff';
+    const recipientId = req.body.recipientId;
+    const amount = Number(req.body.amount || 0);
+    if (!recipientId || amount <= 0) {
+      return res.status(400).json({ message: 'Valid recipient and amount > 0 are required' });
+    }
+
+    const recipient =
+      recipientRole === 'inmy_manager'
+        ? await InmyManager.findById(recipientId).select('name').lean()
+        : await InmyStaff.findById(recipientId).select('name').lean();
+
+    if (!recipient) {
+      return res.status(404).json({ message: 'Recipient not found' });
+    }
+
+    const receiptNumber = `PRIV-PAY-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+    const payout = await PrivateDirectPayout.create({
+      receiptNumber,
+      recipientRole,
+      recipientId,
+      recipientName: recipient.name,
+      amount,
+      paymentMode: String(req.body.paymentMode || 'UPI').trim(),
+      referenceNo: String(req.body.referenceNo || '').trim(),
+      note: String(req.body.note || '').trim(),
+      paidByAdminId: req.adminId,
+      paidByAdminName: req.admin?.name || 'Admin',
+    });
+
+    return res.status(201).json({ payout });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/manager/private-payouts', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    // Strictly ONLY this manager's own payouts from Admin — NEVER any staff payouts
+    const payouts = await PrivateDirectPayout.find({
+      recipientRole: 'inmy_manager',
+      recipientId: req.inmyManagerId,
+    })
+      .sort({ paidAt: -1 })
+      .lean();
+    return res.json({ payouts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/staff/private-payouts', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const payouts = await PrivateDirectPayout.find({
+      recipientRole: 'inmy_staff',
+      recipientId: req.inmyStaffId,
+    })
+      .sort({ paidAt: -1 })
+      .lean();
+    return res.json({ payouts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+module.exports = router;

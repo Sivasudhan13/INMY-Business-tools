@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BadgeIndianRupee, Bell, BookOpen, FileText, Layers, LayoutDashboard, LogOut, Menu, Store, UserCheck, X } from 'lucide-react';
+import { BadgeIndianRupee, Bell, BookOpen, Briefcase, FileText, Layers, LayoutDashboard, LogOut, Menu, PhoneCall, Store, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 export default function InmyStaffLayout() {
@@ -14,6 +14,8 @@ export default function InmyStaffLayout() {
   const navItems = [
     { to: '/inmy-staff/dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { to: '/inmy-staff/partners', label: 'My Registered Shops', icon: Store },
+    { to: '/inmy-staff/followups', label: 'Daily Follow-Ups', icon: PhoneCall },
+    { to: '/inmy-staff/product-management', label: 'Product Management', icon: Briefcase },
     ...(isBoomika
       ? [{ to: '/inmy-staff/product-billing', label: 'InMyProductBilling', icon: FileText }]
       : []),

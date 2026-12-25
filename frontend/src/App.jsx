@@ -61,6 +61,8 @@ import InmyManagerStaffAndStores from './pages/inmyManager/InmyManagerStaffAndSt
 import InmyManagerTasksAndAlerts from './pages/inmyManager/InmyManagerTasksAndAlerts';
 import InmyManagerProfile from './pages/inmyManager/InmyManagerProfile';
 import InMyProductBilling from './pages/inmyManager/InMyProductBilling';
+import FollowUpsPanel from './components/FollowUpsPanel';
+import ProductManagementPanel from './components/ProductManagementPanel';
 
 const STORE_TYPES = Array.from(
   new Set([
@@ -229,6 +231,8 @@ export default function App() {
             <Route path="partners/:id" element={<AdminPartnerDetail />} />
             <Route path="inmy-managers" element={<AdminInmyManagers />} />
             <Route path="inmy-staff" element={<AdminInmyStaff />} />
+            <Route path="followups" element={<FollowUpsPanel role="admin" />} />
+            <Route path="product-management" element={<ProductManagementPanel role="admin" />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="admin" />} />
             <Route path="monitoring/medical" element={<AdminMedicalMonitoring />} />
             <Route path="monitoring/restaurant" element={<AdminRestaurantMonitoring />} />
@@ -251,6 +255,8 @@ export default function App() {
             <Route index element={<Navigate to="/inmy-staff/dashboard" replace />} />
             <Route path="dashboard" element={<InmyStaffDashboard />} />
             <Route path="partners" element={<InmyStaffPartners />} />
+            <Route path="followups" element={<FollowUpsPanel role="inmy_staff" />} />
+            <Route path="product-management" element={<ProductManagementPanel role="inmy_staff" />} />
             <Route path="product-billing" element={<InMyProductBilling role="inmy_staff" />} />
             <Route path="tasks" element={<InmyStaffTasksAndAlerts />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_staff" />} />
@@ -272,6 +278,8 @@ export default function App() {
             <Route index element={<Navigate to="/inmy-manager/dashboard" replace />} />
             <Route path="dashboard" element={<InmyManagerDashboard />} />
             <Route path="team" element={<InmyManagerStaffAndStores />} />
+            <Route path="followups" element={<FollowUpsPanel role="inmy_manager" />} />
+            <Route path="product-management" element={<ProductManagementPanel role="inmy_manager" />} />
             <Route path="product-billing" element={<InMyProductBilling />} />
             <Route path="tasks" element={<InmyManagerTasksAndAlerts />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_manager" />} />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiRequest } from '../../lib/api';
 import { formatCurrency, formatDateTime } from '../../lib/exportUtils';
+import PrivatePayoutsPanel from '../../components/PrivatePayoutsPanel';
 
 export default function InmyStaffEarnings() {
   const [data, setData] = useState(null);
@@ -81,6 +82,7 @@ export default function InmyStaffEarnings() {
           </div>
         )}
       </div>
+      <PrivatePayoutsPanel role="inmy_staff" />
     </div>
   );
 }

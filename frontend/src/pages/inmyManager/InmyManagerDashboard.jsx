@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BadgeIndianRupee, Server, Store, Users, Wallet } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { formatCurrency } from '../../lib/exportUtils';
+import PrivatePayoutsPanel from '../../components/PrivatePayoutsPanel';
 
 export default function InmyManagerDashboard() {
   const [data, setData] = useState(null);
@@ -120,6 +121,7 @@ export default function InmyManagerDashboard() {
           </table>
         </div>
       </div>
+      <PrivatePayoutsPanel role="inmy_manager" />
     </div>
   );
 }

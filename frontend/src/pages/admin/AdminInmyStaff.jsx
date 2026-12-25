@@ -3,6 +3,7 @@ import { BadgeIndianRupee, Pencil, PhoneCall, Plus, Server, Trash2, Upload, User
 import { apiRequest } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { formatCurrency, formatDateTime } from '../../lib/exportUtils';
+import PrivatePayoutsPanel from '../../components/PrivatePayoutsPanel';
 
 const emptyForm = {
   name: '',
@@ -21,6 +22,7 @@ const emptyForm = {
 
 export default function AdminInmyStaff() {
   const [staffList, setStaffList] = useState([]);
+  const [managers, setManagers] = useState([]);
   const [infraCosts, setInfraCosts] = useState({
     databaseCost: '0',
     serverCost: '0',
@@ -48,8 +50,12 @@ export default function AdminInmyStaff() {
   async function load() {
     setLoading(true);
     try {
-      const res = await apiRequest('/inmy-staff/admin/list', { role: 'admin' });
+      const [res, opsRes] = await Promise.all([
+        apiRequest('/inmy-staff/admin/list', { role: 'admin' }),
+        apiRequest('/ops/admin/followups', { role: 'admin' }).catch(() => ({ managers: [] })),
+      ]);
       setStaffList(res.staff || []);
+      setManagers(opsRes.managers || []);
       setPayouts(res.payouts || []);
       setInfraCostPerShop(Number(res.infraCostPerShop || 0));
       if (res.infraCosts) {
@@ -473,6 +479,8 @@ export default function AdminInmyStaff() {
           </div>
         </div>
       )}
+      {/* Private Direct Payouts (Admin -> Staff hidden from Manager, Admin -> Manager private) */}
+      <PrivatePayoutsPanel role="admin" staffList={staffList} managers={managers} />
     </div>
   );
 }
