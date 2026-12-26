@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BadgeIndianRupee, Bell, BookOpen, Briefcase, FileText, Layers, LayoutDashboard, LogOut, Menu, PhoneCall, Store, UserCheck, X } from 'lucide-react';
+import { BadgeIndianRupee, Bell, BookOpen, Briefcase, FileText, Layers, LayoutDashboard, LifeBuoy, LogOut, Menu, PhoneCall, Store, UserCheck, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { resolveMediaUrl } from '../lib/api';
 
 export default function InmyStaffLayout() {
   const { inmyStaff, logoutInmyStaff } = useAuth();
@@ -21,6 +22,7 @@ export default function InmyStaffLayout() {
       : []),
     { to: '/inmy-staff/tasks', label: 'Tasks & Notifications', icon: Bell },
     { to: '/inmy-staff/demo-cards', label: 'Admin Demo URLs', icon: Layers },
+    { to: '/inmy-staff/quick-support', label: 'Quick Support', icon: LifeBuoy },
     { to: '/inmy-staff/demo-portals', label: 'Portals (Demo)', icon: Layers },
     ...(inmyStaff?.permissions?.viewEarnings !== false
       ? [{ to: '/inmy-staff/earnings', label: 'Earnings & Payouts', icon: BadgeIndianRupee }]
@@ -53,7 +55,7 @@ export default function InmyStaffLayout() {
             <X className="h-5 w-5" />
           </button>
           {inmyStaff?.photoUrl ? (
-            <img src={inmyStaff.photoUrl} alt={inmyStaff.name} className="h-14 w-14 rounded-full object-cover border-2 border-violet-300" />
+            <img src={resolveMediaUrl(inmyStaff.photoUrl)} alt={inmyStaff.name} className="h-14 w-14 rounded-full object-cover border-2 border-violet-300" />
           ) : (
             <div className="flex h-14 w-14 items-center justify-center rounded-full bg-orange-600 text-white">
               <UserCheck className="h-6 w-6" />

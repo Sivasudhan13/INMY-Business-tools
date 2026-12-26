@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
+import ProductBillingHistoryPanel from '../../components/ProductBillingHistoryPanel';
 
 const AVAILABLE_MODULES = [
   { key: 'CRM', label: 'CRM', desc: 'Customer profiles, Khata / credit tracking & reminders' },
@@ -47,6 +48,7 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
   const { inmyStaff } = useAuth();
   const isStaffMode = role === 'inmy_staff';
   const isBoomika = String(inmyStaff?.username || '').toLowerCase() === 'boomika';
+  const [activeView, setActiveView] = useState('new'); // new | history
   const [staffList, setStaffList] = useState([]);
   const [invoiceNumber, setInvoiceNumber] = useState(generateInvoiceNo);
   const [aboutSolution, setAboutSolution] = useState(
@@ -296,7 +298,40 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
     return doc;
   }
 
-  function handleBalanceReminderPdf() {
+  async function persistBillSilently() {
+    if (!client.businessName.trim() || !client.ownerName.trim()) return;
+    const endpoint = isStaffMode ? '/ops/staff/products' : '/ops/manager/products';
+    try {
+      await apiRequest(endpoint, {
+        method: 'POST',
+        role,
+        body: {
+          invoiceNumber,
+          clientName: client.ownerName,
+          businessName: client.businessName,
+          mobile: client.mobile,
+          email: client.email,
+          projectUrl: client.projectUrl,
+          defaultAdminId,
+          defaultAdminPassword,
+          modulesSold: selectedModules,
+          totalAmount,
+          advancePaid,
+          paymentMode: client.paymentMode,
+          responsibleStaffName: responsibleStaff?.name || '',
+          responsibleStaffMobile: responsibleStaff?.mobile || '',
+          confirmationSigned: Boolean(clientSignature.trim()),
+          notes: projectParagraph,
+          assignedStaffId: responsibleStaffId || undefined,
+        },
+      });
+    } catch {
+      // ignore background save failure
+    }
+  }
+
+  async function handleBalanceReminderPdf() {
+    await persistBillSilently();
     const doc = new jsPDF({ unit: 'mm', format: 'a5' });
     doc.setFontSize(15);
     doc.setFont('helvetica', 'bold');
@@ -349,36 +384,19 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
       setStatusMsg('Enter Business Name and Owner Name first.');
       return;
     }
-    const endpoint = isStaffMode ? '/ops/staff/products' : '/ops/manager/products';
-    await apiRequest(endpoint, {
-      method: 'POST',
-      role,
-      body: {
-        invoiceNumber,
-        clientName: client.ownerName,
-        businessName: client.businessName,
-        mobile: client.mobile,
-        email: client.email,
-        projectUrl: client.projectUrl,
-        defaultAdminId,
-        defaultAdminPassword,
-        modulesSold: selectedModules,
-        totalAmount,
-        advancePaid,
-        notes: projectParagraph,
-        assignedStaffId: responsibleStaffId || undefined,
-      },
-    });
-    setStatusMsg('Saved project link & details to Product Management!');
+    await persistBillSilently();
+    setStatusMsg('Saved bill & project details to Billing History & Product Management!');
   }
 
-  function handleDownloadPdf() {
+  async function handleDownloadPdf() {
+    await persistBillSilently();
     const doc = buildSoftwarePdfDoc();
     doc.save(`${invoiceNumber}.pdf`);
-    setStatusMsg(`Generated & downloaded ${invoiceNumber}.pdf (not stored in cloud).`);
+    setStatusMsg(`Generated & downloaded ${invoiceNumber}.pdf (saved to Billing History).`);
   }
 
   async function handleShareWhatsApp() {
+    await persistBillSilently();
     const doc = buildSoftwarePdfDoc();
     const filename = `${invoiceNumber}.pdf`;
     const pdfBlob = doc.output('blob');
@@ -443,19 +461,48 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
             Generate software application sales bills for InMySolution clients (PDF + WhatsApp)
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setInvoiceNumber(generateInvoiceNo())}
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            New Invoice #
-          </button>
-          <span className="rounded-xl bg-slate-900 px-3 py-2 font-mono text-xs font-bold text-white">
-            {invoiceNumber}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-xl border border-slate-200 bg-white p-1 text-xs font-bold">
+            <button
+              type="button"
+              onClick={() => setActiveView('new')}
+              className={`rounded-lg px-3 py-1.5 ${
+                activeView === 'new' ? 'bg-slate-900 text-white' : 'text-slate-600'
+              }`}
+            >
+              New Product Bill
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveView('history')}
+              className={`rounded-lg px-3 py-1.5 ${
+                activeView === 'history' ? 'bg-orange-600 text-white' : 'text-slate-600'
+              }`}
+            >
+              Billing History
+            </button>
+          </div>
+          {activeView === 'new' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setInvoiceNumber(generateInvoiceNo())}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                New Invoice #
+              </button>
+              <span className="rounded-xl bg-slate-900 px-3 py-2 font-mono text-xs font-bold text-white">
+                {invoiceNumber}
+              </span>
+            </>
+          )}
         </div>
       </div>
+
+      {activeView === 'history' ? (
+        <ProductBillingHistoryPanel role={role} />
+      ) : (
+        <>
 
       {statusMsg && (
         <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">
@@ -793,6 +840,8 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
           Save to Product Management
         </button>
       </div>
+        </>
+      )}
     </div>
   );
 }

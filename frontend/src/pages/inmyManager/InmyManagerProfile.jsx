@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Upload, UserCog } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 
@@ -58,7 +58,7 @@ export default function InmyManagerProfile() {
 
       <div className="flex flex-col items-center rounded-2xl border border-slate-200 bg-white p-6">
         {inmyManager?.photoUrl ? (
-          <img src={inmyManager.photoUrl} alt={inmyManager.name} className="h-24 w-24 rounded-full object-cover border-2 border-violet-300" />
+          <img src={resolveMediaUrl(inmyManager.photoUrl)} alt={inmyManager.name} className="h-24 w-24 rounded-full object-cover border-2 border-violet-300" />
         ) : (
           <div className="flex h-24 w-24 items-center justify-center rounded-full bg-violet-100 text-violet-700">
             <UserCog className="h-10 w-10" />

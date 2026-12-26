@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BadgeIndianRupee, Pencil, Plus, Trash2, Upload, UserCog, X } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { formatCurrency } from '../../lib/exportUtils';
 
@@ -189,7 +189,7 @@ export default function AdminInmyManagers() {
                   <div className="flex items-center gap-3.5">
                     <div className="flex flex-col items-center">
                       {m.photoUrl ? (
-                        <img src={m.photoUrl} alt={m.name} className="h-14 w-14 rounded-full object-cover border-2 border-violet-300" />
+                        <img src={resolveMediaUrl(m.photoUrl)} alt={m.name} className="h-14 w-14 rounded-full object-cover border-2 border-violet-300" />
                       ) : (
                         <div className="flex h-14 w-14 items-center justify-center rounded-full bg-violet-100 text-violet-700">
                           <UserCog className="h-6 w-6" />

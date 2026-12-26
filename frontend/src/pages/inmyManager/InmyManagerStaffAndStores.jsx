@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, PhoneCall, Plus, Share2, UserCheck, X } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { BUSINESS_CATALOG_55 } from '../../lib/businessCatalog55';
 import { formatCurrency } from '../../lib/exportUtils';
 import PartnerShareModal from '../../components/PartnerShareModal';
@@ -152,7 +152,7 @@ export default function InmyManagerStaffAndStores() {
                 <div className="flex items-center gap-3">
                   <div className="flex flex-col items-center">
                     {st.photoUrl ? (
-                      <img src={st.photoUrl} alt={st.name} className="h-11 w-11 rounded-full object-cover border border-violet-300" />
+                      <img src={resolveMediaUrl(st.photoUrl)} alt={st.name} className="h-11 w-11 rounded-full object-cover border border-violet-300" />
                     ) : (
                       <div className="flex h-11 w-11 items-center justify-center rounded-full bg-violet-100 text-violet-700">
                         <UserCheck className="h-5 w-5" />

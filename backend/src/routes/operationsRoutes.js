@@ -8,6 +8,7 @@ const FollowUpLead = require('../models/FollowUpLead');
 const ProductProjectRecord = require('../models/ProductProjectRecord');
 const PrivateDirectPayout = require('../models/PrivateDirectPayout');
 const DemoAssignment = require('../models/DemoAssignment');
+const QuickSupportItem = require('../models/QuickSupportItem');
 const InmyStaff = require('../models/InmyStaff');
 const InmyManager = require('../models/InmyManager');
 const Partner = require('../models/Partner');
@@ -333,12 +334,75 @@ router.get('/manager/products', requireInmyManagerAuth, async (_req, res, next) 
   }
 });
 
+async function upsertProductRecord(filterInvoice, payload) {
+  const totalAmount = Math.max(0, Number(payload.totalAmount || 0));
+  const advancePaid = Math.min(totalAmount, Math.max(0, Number(payload.advancePaid || 0)));
+  const balanceDue = Math.max(0, totalAmount - advancePaid);
+  const isPaidFull = totalAmount > 0 && balanceDue === 0;
+  const confirmationSigned = Boolean(payload.confirmationSigned);
+  const amountCollected = Boolean(payload.amountCollected || isPaidFull);
+  const billingStatus = amountCollected
+    ? confirmationSigned
+      ? 'COMPLETED'
+      : 'AMOUNT_COLLECTED'
+    : confirmationSigned
+      ? 'CONFIRMATION_SIGNED'
+      : 'ADVANCE_PENDING';
+
+  const docData = {
+    ...payload,
+    totalAmount,
+    advancePaid,
+    balanceDue,
+    confirmationSigned,
+    ...(confirmationSigned ? { confirmationSignedAt: new Date() } : {}),
+    amountCollected,
+    ...(amountCollected ? { amountCollectedAt: new Date() } : {}),
+    billingStatus,
+  };
+
+  if (filterInvoice) {
+    const existing = await ProductProjectRecord.findOne({ invoiceNumber: filterInvoice });
+    if (existing) {
+      Object.assign(existing, docData);
+      await existing.save();
+      return existing;
+    }
+  }
+  return ProductProjectRecord.create(docData);
+}
+
+async function applyBillingStatusUpdate(record, body) {
+  if (body.confirmationSigned !== undefined) {
+    record.confirmationSigned = Boolean(body.confirmationSigned);
+    record.confirmationSignedAt = record.confirmationSigned ? new Date() : null;
+  }
+  if (body.amountCollected !== undefined) {
+    record.amountCollected = Boolean(body.amountCollected);
+    record.amountCollectedAt = record.amountCollected ? new Date() : null;
+    if (record.amountCollected && body.collectBalance !== false) {
+      record.advancePaid = record.totalAmount;
+      record.balanceDue = 0;
+    }
+  }
+  if (record.amountCollected && record.confirmationSigned) {
+    record.billingStatus = 'COMPLETED';
+  } else if (record.amountCollected) {
+    record.billingStatus = 'AMOUNT_COLLECTED';
+  } else if (record.confirmationSigned) {
+    record.billingStatus = 'CONFIRMATION_SIGNED';
+  } else {
+    record.billingStatus = 'ADVANCE_PENDING';
+  }
+  await record.save();
+  return record;
+}
+
 router.post('/manager/products', requireInmyManagerAuth, async (req, res, next) => {
   try {
-    const totalAmount = Math.max(0, Number(req.body.totalAmount || 0));
-    const advancePaid = Math.min(totalAmount, Math.max(0, Number(req.body.advancePaid || 0)));
-    const record = await ProductProjectRecord.create({
-      invoiceNumber: req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`,
+    const inv = String(req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`).trim();
+    const record = await upsertProductRecord(inv, {
+      invoiceNumber: inv,
       clientName: String(req.body.clientName || '').trim(),
       businessName: String(req.body.businessName || '').trim(),
       mobile: String(req.body.mobile || '').trim(),
@@ -347,9 +411,12 @@ router.post('/manager/products', requireInmyManagerAuth, async (req, res, next) 
       defaultAdminId: String(req.body.defaultAdminId || '').trim(),
       defaultAdminPassword: String(req.body.defaultAdminPassword || '').trim(),
       modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
-      totalAmount,
-      advancePaid,
-      balanceDue: Math.max(0, totalAmount - advancePaid),
+      totalAmount: req.body.totalAmount,
+      advancePaid: req.body.advancePaid,
+      paymentMode: String(req.body.paymentMode || 'UPI / Bank Transfer').trim(),
+      responsibleStaffName: String(req.body.responsibleStaffName || '').trim(),
+      responsibleStaffMobile: String(req.body.responsibleStaffMobile || '').trim(),
+      confirmationSigned: req.body.confirmationSigned,
       notes: String(req.body.notes || '').trim(),
       createdByRole: 'inmy_manager',
       createdById: req.inmyManagerId,
@@ -359,6 +426,30 @@ router.post('/manager/products', requireInmyManagerAuth, async (req, res, next) 
     const safe = record.toObject();
     delete safe.adminInfra;
     return res.status(201).json({ record: safe });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/admin/products/:id/billing-status', requireAdminAuth, async (req, res, next) => {
+  try {
+    const record = await ProductProjectRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ message: 'Bill record not found' });
+    await applyBillingStatusUpdate(record, req.body);
+    return res.json({ record });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/manager/products/:id/billing-status', requireInmyManagerAuth, async (req, res, next) => {
+  try {
+    const record = await ProductProjectRecord.findById(req.params.id);
+    if (!record) return res.status(404).json({ message: 'Bill record not found' });
+    await applyBillingStatusUpdate(record, req.body);
+    const safe = record.toObject();
+    delete safe.adminInfra;
+    return res.json({ record: safe });
   } catch (err) {
     next(err);
   }
@@ -381,10 +472,9 @@ router.get('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
 
 router.post('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
   try {
-    const totalAmount = Math.max(0, Number(req.body.totalAmount || 0));
-    const advancePaid = Math.min(totalAmount, Math.max(0, Number(req.body.advancePaid || 0)));
-    const record = await ProductProjectRecord.create({
-      invoiceNumber: req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`,
+    const inv = String(req.body.invoiceNumber || `INMY-SW-${Date.now().toString().slice(-6)}`).trim();
+    const record = await upsertProductRecord(inv, {
+      invoiceNumber: inv,
       clientName: String(req.body.clientName || '').trim(),
       businessName: String(req.body.businessName || '').trim(),
       mobile: String(req.body.mobile || '').trim(),
@@ -393,9 +483,12 @@ router.post('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
       defaultAdminId: String(req.body.defaultAdminId || '').trim(),
       defaultAdminPassword: String(req.body.defaultAdminPassword || '').trim(),
       modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
-      totalAmount,
-      advancePaid,
-      balanceDue: Math.max(0, totalAmount - advancePaid),
+      totalAmount: req.body.totalAmount,
+      advancePaid: req.body.advancePaid,
+      paymentMode: String(req.body.paymentMode || 'UPI / Bank Transfer').trim(),
+      responsibleStaffName: String(req.body.responsibleStaffName || req.inmyStaff?.name || '').trim(),
+      responsibleStaffMobile: String(req.body.responsibleStaffMobile || req.inmyStaff?.mobile || '').trim(),
+      confirmationSigned: req.body.confirmationSigned,
       notes: String(req.body.notes || '').trim(),
       createdByRole: 'inmy_staff',
       createdById: req.inmyStaffId,
@@ -405,6 +498,22 @@ router.post('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
     const safe = record.toObject();
     delete safe.adminInfra;
     return res.status(201).json({ record: safe });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/staff/products/:id/billing-status', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const record = await ProductProjectRecord.findOne({
+      _id: req.params.id,
+      $or: [{ createdById: req.inmyStaffId }, { assignedStaffId: req.inmyStaffId }],
+    });
+    if (!record) return res.status(404).json({ message: 'Bill record not found' });
+    await applyBillingStatusUpdate(record, req.body);
+    const safe = record.toObject();
+    delete safe.adminInfra;
+    return res.json({ record: safe });
   } catch (err) {
     next(err);
   }
@@ -631,6 +740,57 @@ router.patch('/staff/demos/:id/status', requireInmyStaffAuth, async (req, res, n
     );
     if (!demo) return res.status(404).json({ message: 'Demo card not found' });
     return res.json({ demo });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =====================================================================
+// 6. STAFF QUICK SUPPORT (Multi-Link Labeler + Comment Box)
+// =====================================================================
+
+router.get('/staff/quick-support', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const items = await QuickSupportItem.find({ staffId: req.inmyStaffId })
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/staff/quick-support', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const links = Array.isArray(req.body.links)
+      ? req.body.links
+          .filter((l) => l && String(l.url || '').trim())
+          .map((l) => ({
+            label: String(l.label || 'Link').trim(),
+            url: String(l.url).trim(),
+          }))
+      : [];
+
+    if (links.length === 0) {
+      return res.status(400).json({ message: 'Add at least one link item' });
+    }
+
+    const item = await QuickSupportItem.create({
+      staffId: req.inmyStaffId,
+      title: String(req.body.title || 'Quick Support Links').trim(),
+      links,
+      comment: String(req.body.comment || '').trim(),
+    });
+    return res.status(201).json({ item });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/staff/quick-support/:id', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    await QuickSupportItem.findOneAndDelete({ _id: req.params.id, staffId: req.inmyStaffId });
+    return res.json({ message: 'Deleted' });
   } catch (err) {
     next(err);
   }

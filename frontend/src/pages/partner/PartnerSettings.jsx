@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import StaffPermissionsSection from '../../components/StaffPermissionsSection';
@@ -169,7 +169,7 @@ export default function PartnerSettings() {
             </label>
             <div className="flex items-center gap-3">
               {partner?.logoUrl && (
-                <img src={partner.logoUrl} alt="Logo" className="h-12 w-12 rounded-lg border object-contain p-1" />
+                <img src={resolveMediaUrl(partner.logoUrl)} alt="Logo" className="h-12 w-12 rounded-lg border object-contain p-1" />
               )}
               <input
                 type="file"

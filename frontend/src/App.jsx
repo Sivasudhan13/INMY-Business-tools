@@ -62,8 +62,10 @@ import InmyManagerTasksAndAlerts from './pages/inmyManager/InmyManagerTasksAndAl
 import InmyManagerProfile from './pages/inmyManager/InmyManagerProfile';
 import InMyProductBilling from './pages/inmyManager/InMyProductBilling';
 import InmyStaffDemoCards from './pages/inmyStaff/InmyStaffDemoCards';
+import InmyStaffQuickSupport from './pages/inmyStaff/InmyStaffQuickSupport';
 import FollowUpsPanel from './components/FollowUpsPanel';
 import ProductManagementPanel from './components/ProductManagementPanel';
+import ProductBillingHistoryPanel from './components/ProductBillingHistoryPanel';
 
 const STORE_TYPES = Array.from(
   new Set([
@@ -234,6 +236,7 @@ export default function App() {
             <Route path="inmy-staff" element={<AdminInmyStaff />} />
             <Route path="followups" element={<FollowUpsPanel role="admin" />} />
             <Route path="product-management" element={<ProductManagementPanel role="admin" />} />
+            <Route path="billing-history" element={<ProductBillingHistoryPanel role="admin" />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="admin" />} />
             <Route path="monitoring/medical" element={<AdminMedicalMonitoring />} />
             <Route path="monitoring/restaurant" element={<AdminRestaurantMonitoring />} />
@@ -261,6 +264,7 @@ export default function App() {
             <Route path="product-billing" element={<InMyProductBilling role="inmy_staff" />} />
             <Route path="tasks" element={<InmyStaffTasksAndAlerts />} />
             <Route path="demo-cards" element={<InmyStaffDemoCards />} />
+            <Route path="quick-support" element={<InmyStaffQuickSupport />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_staff" />} />
             <Route path="earnings" element={<InmyStaffEarnings />} />
             <Route path="notebook" element={<PersonalNotebook role="inmy_staff" />} />

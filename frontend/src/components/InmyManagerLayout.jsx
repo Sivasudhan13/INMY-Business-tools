@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, BookOpen, Briefcase, FileText, Layers, LayoutDashboard, LogOut, Menu, PhoneCall, UserCog, Users, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { resolveMediaUrl } from '../lib/api';
 
 export default function InmyManagerLayout() {
   const { inmyManager, logoutInmyManager } = useAuth();
@@ -42,7 +43,7 @@ export default function InmyManagerLayout() {
             <X className="h-5 w-5" />
           </button>
           {inmyManager?.photoUrl ? (
-            <img src={inmyManager.photoUrl} alt={inmyManager.name} className="h-16 w-16 rounded-full object-cover border-2 border-violet-400" />
+            <img src={resolveMediaUrl(inmyManager.photoUrl)} alt={inmyManager.name} className="h-16 w-16 rounded-full object-cover border-2 border-violet-400" />
           ) : (
             <div className="flex h-16 w-16 items-center justify-center rounded-full bg-violet-600 text-white">
               <UserCog className="h-7 w-7" />

@@ -10,7 +10,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import { formatCurrency, formatDateTime } from '../../lib/exportUtils';
@@ -317,7 +317,7 @@ export default function PartnerInventory() {
                             <div className="flex items-center gap-3">
                               {p.imageUrl ? (
                                 <img
-                                  src={p.imageUrl}
+                                  src={resolveMediaUrl(p.imageUrl)}
                                   alt={p.name}
                                   className="h-10 w-10 rounded-lg object-cover border border-slate-200"
                                 />

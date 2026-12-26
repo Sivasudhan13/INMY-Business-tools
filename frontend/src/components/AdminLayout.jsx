@@ -5,6 +5,7 @@ import {
   BarChart3,
   BookOpen,
   Briefcase,
+  FileText,
   Layers,
   LayoutDashboard,
   LogOut,
@@ -20,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { resolveMediaUrl } from '../lib/api';
 
 const navItems = [
   { to: '/admin/dashboard', label: 'Main Overview', icon: LayoutDashboard },
@@ -28,6 +30,7 @@ const navItems = [
   { to: '/admin/inmy-staff', label: 'INMY Staff & Payouts', icon: UserCheck },
   { to: '/admin/followups', label: 'Daily Follow-Ups', icon: PhoneCall },
   { to: '/admin/product-management', label: 'Product Management', icon: Briefcase },
+  { to: '/admin/billing-history', label: 'Product Billing History', icon: FileText },
   { to: '/admin/demo-portals', label: 'Portals (Demo)', icon: Layers },
   { to: '/admin/monitoring/medical', label: 'Medical Monitoring', icon: Pill },
   { to: '/admin/monitoring/restaurant', label: 'Restaurant Monitoring', icon: UtensilsCrossed },
@@ -64,9 +67,17 @@ export default function AdminLayout() {
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
           <div className="flex items-center gap-2.5 min-w-0">
-            <ShieldCheck className="h-6 w-6 shrink-0 text-orange-400" />
+            {admin?.photoUrl ? (
+              <img
+                src={resolveMediaUrl(admin.photoUrl)}
+                alt={admin.name || 'Admin'}
+                className="h-9 w-9 shrink-0 rounded-full object-cover border border-orange-400"
+              />
+            ) : (
+              <ShieldCheck className="h-6 w-6 shrink-0 text-orange-400" />
+            )}
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-white">INMY Admin</div>
+              <div className="truncate text-sm font-bold text-white">{admin?.name || 'INMY Admin'}</div>
               <div className="truncate text-[11px] text-slate-400">Multi-Business Platform</div>
             </div>
           </div>

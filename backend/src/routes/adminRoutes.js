@@ -27,6 +27,8 @@ const { requireAdminAuth } = require('../middleware/auth');
 const { ALL_BUSINESS_TYPES } = require('../config/businessTypes');
 const { getReportRanges, startOfDay, endOfDay } = require('../utils/dateRanges');
 const { recordAuditLog } = require('../utils/auditLogger');
+const upload = require('../middleware/upload');
+const { uploadFileToS3 } = require('../utils/s3Storage');
 
 const router = express.Router();
 router.use(requireAdminAuth);
@@ -1171,6 +1173,23 @@ router.put('/settings/profile', async (req, res, next) => {
     const safe = admin.toObject();
     delete safe.passwordHash;
     return res.json({ admin: safe });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/settings/photo', upload.single('photo'), async (req, res, next) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: 'Please select a photo file' });
+    }
+    const photoUrl = await uploadFileToS3(req.file, 'admin-photos');
+    const admin = await Admin.findByIdAndUpdate(
+      req.adminId,
+      { $set: { photoUrl } },
+      { new: true }
+    ).select('-passwordHash');
+    return res.json({ admin });
   } catch (err) {
     next(err);
   }

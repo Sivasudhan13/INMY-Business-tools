@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
+import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { useAuth } from '../../context/AuthContext';
 import AdminPackagesSection from '../../components/AdminPackagesSection';
 
 export default function AdminSettings() {
-  const { setAdmin } = useAuth();
+  const { admin, setAdmin } = useAuth();
+  const [photoUploading, setPhotoUploading] = useState(false);
   const [profile, setProfile] = useState({ name: '', username: '', email: '' });
   const [passwords, setPasswords] = useState({ currentPassword: '', newPassword: '' });
   const [platform, setPlatform] = useState({
@@ -121,7 +123,62 @@ export default function AdminSettings() {
       )}
 
       <form onSubmit={saveProfile} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-6">
-        <h2 className="text-base font-bold text-slate-900">Admin Profile</h2>
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
+          <div className="flex items-center gap-3.5">
+            {admin?.photoUrl ? (
+              <img
+                src={resolveMediaUrl(admin.photoUrl)}
+                alt={admin.name || 'Admin'}
+                className="h-14 w-14 rounded-full object-cover border-2 border-orange-400"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-orange-100 text-lg font-bold text-orange-700">
+                {(profile.name || 'A').slice(0, 1).toUpperCase()}
+              </div>
+            )}
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Admin Profile</h2>
+              <p className="text-xs text-slate-500">Upload profile photo (auto-compressed to KB)</p>
+            </div>
+          </div>
+          <label className="cursor-pointer rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800">
+            {photoUploading ? 'Uploading...' : 'Upload Photo'}
+            <input
+              type="file"
+              accept="image/*"
+              disabled={photoUploading}
+              className="hidden"
+              onChange={async (e) => {
+                const raw = e.target.files?.[0];
+                if (!raw) return;
+                setPhotoUploading(true);
+                setError('');
+                setMessage('');
+                try {
+                  const { file, originalSize, compressedSize } = await compressImage(raw, {
+                    maxDimension: 400,
+                    targetMaxKB: 35,
+                  });
+                  const fd = new FormData();
+                  fd.append('photo', file);
+                  const res = await apiRequest('/admin/settings/photo', {
+                    method: 'POST',
+                    role: 'admin',
+                    body: fd,
+                    isFormData: true,
+                  });
+                  if (res.admin) setAdmin(res.admin);
+                  setMessage(`Admin photo updated (${formatBytes(originalSize)} → ${formatBytes(compressedSize)})`);
+                } catch (err) {
+                  setError(err.message);
+                } finally {
+                  setPhotoUploading(false);
+                  e.target.value = '';
+                }
+              }}
+            />
+          </label>
+        </div>
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-700">Name</label>
