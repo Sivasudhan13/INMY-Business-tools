@@ -77,6 +77,11 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
   );
   const [termsText, setTermsText] = useState(DEFAULT_TERMS);
   const [privacyText, setPrivacyText] = useState(DEFAULT_PRIVACY);
+  const [staffSignature, setStaffSignature] = useState('');
+  const [clientSignature, setClientSignature] = useState('');
+  const [termsAccepted, setTermsAccepted] = useState(true);
+  const [defaultAdminId, setDefaultAdminId] = useState('');
+  const [defaultAdminPassword, setDefaultAdminPassword] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
   useEffect(() => {
@@ -263,9 +268,108 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
       doc.setFontSize(8);
       const pLines = doc.splitTextToSize(privacyText, 182);
       doc.text(pLines, 14, y);
+      y += pLines.length * 3.8 + 6;
+    }
+
+    // Signatures & Acceptance
+    if (y > 245) {
+      doc.addPage();
+      y = 20;
+    }
+    y += 6;
+    doc.setDrawColor(160);
+    doc.line(14, y + 12, 84, y + 12);
+    doc.line(118, y + 12, 196, y + 12);
+    doc.setFontSize(9);
+    doc.setFont('helvetica', 'bold');
+    doc.text(staffSignature || responsibleStaff?.name || 'INMY Staff', 14, y + 8);
+    doc.text(clientSignature || client.ownerName || 'Client Receiver', 118, y + 8);
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Authorized Staff Signature', 14, y + 17);
+    doc.text('Client / Application Receiver Signature', 118, y + 17);
+    if (termsAccepted) {
+      doc.setFont('helvetica', 'bold');
+      doc.text('[Accepted] Terms and Conditions & Privacy Policy Accepted', 14, y + 25);
     }
 
     return doc;
+  }
+
+  function handleBalanceReminderPdf() {
+    const doc = new jsPDF({ unit: 'mm', format: 'a5' });
+    doc.setFontSize(15);
+    doc.setFont('helvetica', 'bold');
+    doc.text('InMySolution — Balance Payment Reminder', 12, 18);
+    doc.setFontSize(9.5);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Invoice #: ${invoiceNumber}`, 12, 26);
+    doc.text(`Date: ${new Date().toLocaleDateString('en-IN')}`, 12, 31);
+    doc.line(12, 35, 136, 35);
+
+    const rows = [
+      ['Business Name:', client.businessName || '-'],
+      ['Client Name:', client.ownerName || '-'],
+      ['Mobile:', client.mobile || '-'],
+      ['Total Amount:', `Rs. ${totalAmount.toFixed(2)}`],
+      ['Advance Paid:', `Rs. ${advanceAmount.toFixed(2)}`],
+      ['Balance Due:', `Rs. ${balanceAmount.toFixed(2)}`],
+      ['Support Staff:', `${responsibleStaff?.name || 'INMY Staff'} (${responsibleStaff?.mobile || '-'})`],
+    ];
+    let y = 43;
+    rows.forEach(([k, v]) => {
+      doc.setFont('helvetica', 'bold');
+      doc.text(k, 12, y);
+      doc.setFont('helvetica', 'normal');
+      doc.text(String(v), 52, y);
+      y += 7;
+    });
+
+    y += 10;
+    doc.line(12, y + 8, 64, y + 8);
+    doc.line(82, y + 8, 136, y + 8);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(staffSignature || responsibleStaff?.name || 'INMY Staff', 12, y + 5);
+    doc.text(clientSignature || client.ownerName || 'Client', 82, y + 5);
+    doc.setFont('helvetica', 'normal');
+    doc.text('Staff Signature', 12, y + 13);
+    doc.text('Client Signature', 82, y + 13);
+    if (termsAccepted) {
+      doc.setFont('helvetica', 'bold');
+      doc.text('Terms and Conditions & Privacy Policy Accepted', 12, y + 21);
+    }
+
+    doc.save(`${invoiceNumber}-Balance-Reminder.pdf`);
+    setStatusMsg(`Generated ${invoiceNumber}-Balance-Reminder.pdf!`);
+  }
+
+  async function handleSaveToProductMgmt() {
+    if (!client.businessName || !client.ownerName) {
+      setStatusMsg('Enter Business Name and Owner Name first.');
+      return;
+    }
+    const endpoint = isStaffMode ? '/ops/staff/products' : '/ops/manager/products';
+    await apiRequest(endpoint, {
+      method: 'POST',
+      role,
+      body: {
+        invoiceNumber,
+        clientName: client.ownerName,
+        businessName: client.businessName,
+        mobile: client.mobile,
+        email: client.email,
+        projectUrl: client.projectUrl,
+        defaultAdminId,
+        defaultAdminPassword,
+        modulesSold: selectedModules,
+        totalAmount,
+        advancePaid,
+        notes: projectParagraph,
+        assignedStaffId: responsibleStaffId || undefined,
+      },
+    });
+    setStatusMsg('Saved project link & details to Product Management!');
   }
 
   function handleDownloadPdf() {
@@ -612,6 +716,47 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
         </div>
       )}
 
+      {/* Signatures, Project Admin Credentials & Actions */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 space-y-4">
+        <h2 className="text-sm font-bold text-slate-900">
+          Project Credentials (Optional) &amp; Signatures
+        </h2>
+        <div className="grid gap-3 sm:grid-cols-2 text-sm">
+          <input
+            placeholder="Project Default Admin ID (for Admin tracking)"
+            value={defaultAdminId}
+            onChange={(e) => setDefaultAdminId(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2"
+          />
+          <input
+            placeholder="Project Default Admin Password"
+            value={defaultAdminPassword}
+            onChange={(e) => setDefaultAdminPassword(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2"
+          />
+          <input
+            placeholder={`Staff Signature Name (${responsibleStaff?.name || 'INMY Staff'})`}
+            value={staffSignature}
+            onChange={(e) => setStaffSignature(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2"
+          />
+          <input
+            placeholder={`Client / Receiver Signature Name (${client.ownerName || 'Client'})`}
+            value={clientSignature}
+            onChange={(e) => setClientSignature(e.target.value)}
+            className="rounded-xl border border-slate-300 px-3 py-2"
+          />
+        </div>
+        <label className="flex items-center gap-2 text-xs font-bold text-slate-800">
+          <input
+            type="checkbox"
+            checked={termsAccepted}
+            onChange={(e) => setTermsAccepted(e.target.checked)}
+          />
+          <span>Terms and Conditions &amp; Privacy Policy Accepted</span>
+        </label>
+      </div>
+
       {/* Actions */}
       <div className="flex flex-wrap gap-3 pb-8">
         <button
@@ -622,6 +767,16 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
           <Download className="h-4 w-4" />
           Generate &amp; Download PDF
         </button>
+        {advanceAmount > 0 && (
+          <button
+            type="button"
+            onClick={handleBalanceReminderPdf}
+            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white hover:bg-orange-700"
+          >
+            <FileText className="h-4 w-4" />
+            Balance Reminder PDF
+          </button>
+        )}
         <button
           type="button"
           onClick={handleShareWhatsApp}
@@ -629,6 +784,13 @@ export default function InMyProductBilling({ role = 'inmy_manager' }) {
         >
           <MessageCircle className="h-4 w-4" />
           Generate PDF &amp; Share on WhatsApp
+        </button>
+        <button
+          type="button"
+          onClick={handleSaveToProductMgmt}
+          className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-800 hover:bg-slate-50"
+        >
+          Save to Product Management
         </button>
       </div>
     </div>

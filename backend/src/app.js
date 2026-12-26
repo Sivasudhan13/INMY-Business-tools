@@ -20,6 +20,7 @@ const operationsRoutes = require('./routes/operationsRoutes');
 const { getFileFromS3 } = require('./utils/s3Storage');
 
 const app = express();
+app.set('trust proxy', 1);
 
 app.use(
   helmet({

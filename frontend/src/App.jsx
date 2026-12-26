@@ -61,6 +61,7 @@ import InmyManagerStaffAndStores from './pages/inmyManager/InmyManagerStaffAndSt
 import InmyManagerTasksAndAlerts from './pages/inmyManager/InmyManagerTasksAndAlerts';
 import InmyManagerProfile from './pages/inmyManager/InmyManagerProfile';
 import InMyProductBilling from './pages/inmyManager/InMyProductBilling';
+import InmyStaffDemoCards from './pages/inmyStaff/InmyStaffDemoCards';
 import FollowUpsPanel from './components/FollowUpsPanel';
 import ProductManagementPanel from './components/ProductManagementPanel';
 
@@ -259,6 +260,7 @@ export default function App() {
             <Route path="product-management" element={<ProductManagementPanel role="inmy_staff" />} />
             <Route path="product-billing" element={<InMyProductBilling role="inmy_staff" />} />
             <Route path="tasks" element={<InmyStaffTasksAndAlerts />} />
+            <Route path="demo-cards" element={<InmyStaffDemoCards />} />
             <Route path="demo-portals" element={<DemoPortalsShowcase role="inmy_staff" />} />
             <Route path="earnings" element={<InmyStaffEarnings />} />
             <Route path="notebook" element={<PersonalNotebook role="inmy_staff" />} />

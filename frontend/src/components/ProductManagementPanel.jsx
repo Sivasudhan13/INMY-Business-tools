@@ -35,6 +35,8 @@ export default function ProductManagementPanel({ role = 'admin' }) {
     mobile: '',
     email: '',
     projectUrl: '',
+    defaultAdminId: '',
+    defaultAdminPassword: '',
     modulesSoldText: 'CRM, ERP, Billing, ProductDisplay, Ordering',
     totalAmount: '',
     advancePaid: '',
@@ -84,6 +86,8 @@ export default function ProductManagementPanel({ role = 'admin' }) {
       mobile: rec.mobile || '',
       email: rec.email || '',
       projectUrl: rec.projectUrl || '',
+      defaultAdminId: rec.defaultAdminId || '',
+      defaultAdminPassword: rec.defaultAdminPassword || '',
       modulesSoldText: (rec.modulesSold || []).join(', '),
       totalAmount: String(rec.totalAmount || ''),
       advancePaid: String(rec.advancePaid || ''),
@@ -104,6 +108,8 @@ export default function ProductManagementPanel({ role = 'admin' }) {
       mobile: form.mobile,
       email: form.email,
       projectUrl: form.projectUrl,
+      defaultAdminId: form.defaultAdminId,
+      defaultAdminPassword: form.defaultAdminPassword,
       modulesSold: form.modulesSoldText
         .split(',')
         .map((s) => s.trim())
@@ -176,8 +182,27 @@ export default function ProductManagementPanel({ role = 'admin' }) {
                   <h3 className="text-base font-extrabold text-slate-900">{rec.businessName}</h3>
                 </div>
                 <p className="mt-1 text-xs text-slate-600">
-                  Client: {rec.clientName} {rec.mobile ? `• ${rec.mobile}` : ''} {rec.projectUrl ? `• ${rec.projectUrl}` : ''}
+                  Client: {rec.clientName} {rec.mobile ? `• ${rec.mobile}` : ''}
+                  {rec.projectUrl && (
+                    <>
+                      {' • '}
+                      <a
+                        href={rec.projectUrl.startsWith('http') ? rec.projectUrl : `https://${rec.projectUrl}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-bold text-orange-600 underline"
+                      >
+                        {rec.projectUrl}
+                      </a>
+                    </>
+                  )}
                 </p>
+                {(rec.defaultAdminId || rec.defaultAdminPassword) && (
+                  <p className="mt-1 text-xs font-mono text-slate-700">
+                    Default Admin ID: <strong>{rec.defaultAdminId || '-'}</strong> • Pass:{' '}
+                    <strong>{rec.defaultAdminPassword || '-'}</strong>
+                  </p>
+                )}
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {(rec.modulesSold || []).map((m) => (
                     <span key={m} className="rounded-full bg-orange-50 px-2.5 py-0.5 text-[11px] font-bold text-orange-700">
@@ -274,6 +299,10 @@ export default function ProductManagementPanel({ role = 'admin' }) {
               </div>
               <input placeholder="Modules Sold (comma separated)" value={form.modulesSoldText} onChange={(e) => setForm({ ...form, modulesSoldText: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
               <input placeholder="Project / Website URL" value={form.projectUrl} onChange={(e) => setForm({ ...form, projectUrl: e.target.value })} className="w-full rounded-xl border border-slate-300 px-3 py-2" />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <input placeholder="Default Admin ID" value={form.defaultAdminId} onChange={(e) => setForm({ ...form, defaultAdminId: e.target.value })} className="rounded-xl border border-slate-300 px-3 py-2" />
+                <input placeholder="Default Admin Password" value={form.defaultAdminPassword} onChange={(e) => setForm({ ...form, defaultAdminPassword: e.target.value })} className="rounded-xl border border-slate-300 px-3 py-2" />
+              </div>
 
               {isAdmin && (
                 <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-4 space-y-3">

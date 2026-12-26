@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { BadgeIndianRupee, Pencil, PhoneCall, Plus, Server, Trash2, Upload, UserCheck, X } from 'lucide-react';
-import { apiRequest } from '../../lib/api';
+import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { formatCurrency, formatDateTime } from '../../lib/exportUtils';
 import PrivatePayoutsPanel from '../../components/PrivatePayoutsPanel';
+import AdminStaffDetailModal from '../../components/AdminStaffDetailModal';
+import AdminDemoSenderPanel from '../../components/AdminDemoSenderPanel';
 
 const emptyForm = {
   name: '',
@@ -23,6 +25,7 @@ const emptyForm = {
 export default function AdminInmyStaff() {
   const [staffList, setStaffList] = useState([]);
   const [managers, setManagers] = useState([]);
+  const [detailStaff, setDetailStaff] = useState(null);
   const [infraCosts, setInfraCosts] = useState({
     databaseCost: '0',
     serverCost: '0',
@@ -302,24 +305,29 @@ export default function AdminInmyStaff() {
                   return (
                     <tr key={st._id} className="hover:bg-slate-50/70">
                       <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setDetailStaff(st)}
+                          className="flex items-center gap-3 text-left group"
+                          title="Click to view full profile, attendance, analytics & completed websites"
+                        >
                           {st.photoUrl ? (
-                            <img src={st.photoUrl} alt={st.name} className="h-10 w-10 rounded-full object-cover border" />
+                            <img src={resolveMediaUrl(st.photoUrl)} alt={st.name} className="h-10 w-10 rounded-full object-cover border" />
                           ) : (
                             <div className="flex h-10 w-10 items-center justify-center rounded-full bg-orange-100 text-orange-700 font-bold">
                               <UserCheck className="h-4 w-4" />
                             </div>
                           )}
                           <div>
-                            <div className="flex items-center gap-2">
-                              <span className="font-bold text-slate-900">{st.name}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-slate-900 group-hover:text-orange-600 group-hover:underline">{st.name}</span>
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${st.attendanceStatus === 'PRESENT' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
                                 {st.attendanceStatus || 'ABSENT'}
                               </span>
                             </div>
                             <div className="text-xs text-slate-500">@{st.username} • {st.mobile}</div>
                           </div>
-                        </div>
+                        </button>
                       </td>
                       <td className="px-4 py-3 text-xs">
                         <div className="flex flex-wrap gap-1">
@@ -479,8 +487,13 @@ export default function AdminInmyStaff() {
           </div>
         </div>
       )}
+      {/* Send Demo URLs & Credentials Card to Staff */}
+      <AdminDemoSenderPanel staffList={staffList} />
+
       {/* Private Direct Payouts (Admin -> Staff hidden from Manager, Admin -> Manager private) */}
       <PrivatePayoutsPanel role="admin" staffList={staffList} managers={managers} />
+
+      <AdminStaffDetailModal staff={detailStaff} onClose={() => setDetailStaff(null)} />
     </div>
   );
 }

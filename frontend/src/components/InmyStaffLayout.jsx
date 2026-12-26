@@ -20,6 +20,7 @@ export default function InmyStaffLayout() {
       ? [{ to: '/inmy-staff/product-billing', label: 'InMyProductBilling', icon: FileText }]
       : []),
     { to: '/inmy-staff/tasks', label: 'Tasks & Notifications', icon: Bell },
+    { to: '/inmy-staff/demo-cards', label: 'Admin Demo URLs', icon: Layers },
     { to: '/inmy-staff/demo-portals', label: 'Portals (Demo)', icon: Layers },
     ...(inmyStaff?.permissions?.viewEarnings !== false
       ? [{ to: '/inmy-staff/earnings', label: 'Earnings & Payouts', icon: BadgeIndianRupee }]

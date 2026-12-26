@@ -7,8 +7,12 @@ const {
 const FollowUpLead = require('../models/FollowUpLead');
 const ProductProjectRecord = require('../models/ProductProjectRecord');
 const PrivateDirectPayout = require('../models/PrivateDirectPayout');
+const DemoAssignment = require('../models/DemoAssignment');
 const InmyStaff = require('../models/InmyStaff');
 const InmyManager = require('../models/InmyManager');
+const Partner = require('../models/Partner');
+const AttendanceLog = require('../models/AttendanceLog');
+const InmyStaffPayout = require('../models/InmyStaffPayout');
 
 const router = express.Router();
 
@@ -261,6 +265,8 @@ router.post('/admin/products', requireAdminAuth, async (req, res, next) => {
       mobile: String(req.body.mobile || '').trim(),
       email: String(req.body.email || '').trim(),
       projectUrl: String(req.body.projectUrl || '').trim(),
+      defaultAdminId: String(req.body.defaultAdminId || '').trim(),
+      defaultAdminPassword: String(req.body.defaultAdminPassword || '').trim(),
       modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
       totalAmount,
       advancePaid,
@@ -282,7 +288,7 @@ router.put('/admin/products/:id', requireAdminAuth, async (req, res, next) => {
     const record = await ProductProjectRecord.findById(req.params.id);
     if (!record) return res.status(404).json({ message: 'Product record not found' });
 
-    const fields = ['invoiceNumber', 'clientName', 'businessName', 'mobile', 'email', 'projectUrl', 'notes'];
+    const fields = ['invoiceNumber', 'clientName', 'businessName', 'mobile', 'email', 'projectUrl', 'defaultAdminId', 'defaultAdminPassword', 'notes'];
     for (const f of fields) {
       if (req.body[f] !== undefined) record[f] = String(req.body[f]).trim();
     }
@@ -338,6 +344,8 @@ router.post('/manager/products', requireInmyManagerAuth, async (req, res, next) 
       mobile: String(req.body.mobile || '').trim(),
       email: String(req.body.email || '').trim(),
       projectUrl: String(req.body.projectUrl || '').trim(),
+      defaultAdminId: String(req.body.defaultAdminId || '').trim(),
+      defaultAdminPassword: String(req.body.defaultAdminPassword || '').trim(),
       modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
       totalAmount,
       advancePaid,
@@ -382,6 +390,8 @@ router.post('/staff/products', requireInmyStaffAuth, async (req, res, next) => {
       mobile: String(req.body.mobile || '').trim(),
       email: String(req.body.email || '').trim(),
       projectUrl: String(req.body.projectUrl || '').trim(),
+      defaultAdminId: String(req.body.defaultAdminId || '').trim(),
+      defaultAdminPassword: String(req.body.defaultAdminPassword || '').trim(),
       modulesSold: Array.isArray(req.body.modulesSold) ? req.body.modulesSold : [],
       totalAmount,
       advancePaid,
@@ -479,6 +489,148 @@ router.get('/staff/private-payouts', requireInmyStaffAuth, async (req, res, next
       .sort({ paidAt: -1 })
       .lean();
     return res.json({ payouts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =====================================================================
+// 4. ADMIN STAFF FULL ANALYTICS & PROFILE DETAILS
+// =====================================================================
+
+router.get('/admin/staff-analytics/:staffId', requireAdminAuth, async (req, res, next) => {
+  try {
+    const staff = await InmyStaff.findById(req.params.staffId).select('-passwordHash').lean();
+    if (!staff) return res.status(404).json({ message: 'Staff not found' });
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const cutoff24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    const [attendanceLogs, shops, followups, completedProjects, payouts, privatePayouts] =
+      await Promise.all([
+        AttendanceLog.find({ actorRole: 'inmy_staff', actorId: staff._id })
+          .sort({ loginAt: -1 })
+          .limit(30)
+          .lean(),
+        Partner.find({ createdByInmyStaffId: staff._id })
+          .select('restaurantName businessType mobile username accountStatus createdAt billingInfo')
+          .sort({ createdAt: -1 })
+          .lean(),
+        FollowUpLead.find({ assignedStaffId: staff._id }).lean(),
+        ProductProjectRecord.find({
+          $or: [{ createdById: staff._id }, { assignedStaffId: staff._id }],
+        })
+          .sort({ createdAt: -1 })
+          .lean(),
+        InmyStaffPayout.find({ staffId: staff._id }).sort({ paidAt: -1 }).lean(),
+        PrivateDirectPayout.find({ recipientRole: 'inmy_staff', recipientId: staff._id })
+          .sort({ paidAt: -1 })
+          .lean(),
+      ]);
+
+    const hasTodayLog = attendanceLogs.some((l) => l.dateKey === todayStr);
+    const presentToday =
+      hasTodayLog || (staff.lastLoginAt && new Date(staff.lastLoginAt) >= cutoff24h);
+
+    const followupStats = {
+      total: followups.length,
+      pending: followups.filter((f) => f.status === 'PENDING').length,
+      called: followups.filter((f) => f.status !== 'PENDING').length,
+      converted: followups.filter((f) => f.status === 'CONVERTED').length,
+    };
+
+    const totalCommissionPaid = payouts.reduce((s, p) => s + Number(p.commissionAmount || 0), 0);
+    const totalPrivatePaid = privatePayouts.reduce((s, p) => s + Number(p.amount || 0), 0);
+
+    return res.json({
+      staff,
+      presentToday: Boolean(presentToday),
+      attendanceLogs,
+      shops,
+      followupStats,
+      completedProjects,
+      payoutsSummary: {
+        totalCommissionPaid,
+        totalPrivatePaid,
+        totalPaidOut: totalCommissionPaid + totalPrivatePaid,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// =====================================================================
+// 5. DEMO URL CARDS (Admin -> Staff, Status Tracking & Client Share)
+// =====================================================================
+
+router.get('/admin/demos', requireAdminAuth, async (req, res, next) => {
+  try {
+    const filter = {};
+    if (req.query.staffId) filter.assignedStaffId = req.query.staffId;
+    const demos = await DemoAssignment.find(filter)
+      .populate('assignedStaffId', 'name mobile username photoUrl')
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ demos });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/admin/demos', requireAdminAuth, async (req, res, next) => {
+  try {
+    const { cardTitle, demoUrl, adminUrl, extraUrls, loginId, loginPassword, notes, assignedStaffId } =
+      req.body;
+    if (!cardTitle || !demoUrl || !assignedStaffId) {
+      return res.status(400).json({ message: 'Card title, Demo URL, and Staff are required' });
+    }
+
+    const demo = await DemoAssignment.create({
+      cardTitle: String(cardTitle).trim(),
+      demoUrl: String(demoUrl).trim(),
+      adminUrl: String(adminUrl || '').trim(),
+      extraUrls: Array.isArray(extraUrls)
+        ? extraUrls.filter((u) => u && u.url).map((u) => ({ label: String(u.label || 'URL').trim(), url: String(u.url).trim() }))
+        : [],
+      loginId: String(loginId || '').trim(),
+      loginPassword: String(loginPassword || '').trim(),
+      notes: String(notes || '').trim(),
+      assignedStaffId,
+      status: 'SENT',
+      sentByAdminId: req.adminId,
+    });
+    return res.status(201).json({ demo });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/staff/demos', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const demos = await DemoAssignment.find({ assignedStaffId: req.inmyStaffId })
+      .sort({ createdAt: -1 })
+      .lean();
+    return res.json({ demos });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/staff/demos/:id/status', requireInmyStaffAuth, async (req, res, next) => {
+  try {
+    const allowed = ['VIEWED', 'ACCEPTED', 'DECLINED'];
+    const nextStatus = String(req.body.status || '').toUpperCase();
+    if (!allowed.includes(nextStatus)) {
+      return res.status(400).json({ message: 'Invalid demo status' });
+    }
+    const demo = await DemoAssignment.findOneAndUpdate(
+      { _id: req.params.id, assignedStaffId: req.inmyStaffId },
+      { $set: { status: nextStatus, statusUpdatedAt: new Date() } },
+      { new: true }
+    );
+    if (!demo) return res.status(404).json({ message: 'Demo card not found' });
+    return res.json({ demo });
   } catch (err) {
     next(err);
   }

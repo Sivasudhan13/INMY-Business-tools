@@ -26,6 +26,8 @@ const productProjectRecordSchema = new mongoose.Schema(
     mobile: { type: String, default: '', trim: true },
     email: { type: String, default: '', trim: true },
     projectUrl: { type: String, default: '', trim: true },
+    defaultAdminId: { type: String, default: '', trim: true },
+    defaultAdminPassword: { type: String, default: '', trim: true },
     modulesSold: { type: [String], default: [] },
     totalAmount: { type: Number, default: 0, min: 0 },
     advancePaid: { type: Number, default: 0, min: 0 },
