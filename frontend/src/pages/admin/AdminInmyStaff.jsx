@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { BadgeIndianRupee, Pencil, PhoneCall, Plus, Server, Trash2, Upload, UserCheck, X } from 'lucide-react';
+import { BadgeIndianRupee, Pencil, PhoneCall, Plus, Server, Share2, Trash2, Upload, UserCheck, X } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../../lib/api';
 import { compressImage, formatBytes } from '../../lib/imageCompressor';
 import { formatCurrency, formatDateTime } from '../../lib/exportUtils';
 import PrivatePayoutsPanel from '../../components/PrivatePayoutsPanel';
 import AdminStaffDetailModal from '../../components/AdminStaffDetailModal';
 import AdminDemoSenderPanel from '../../components/AdminDemoSenderPanel';
+import StaffShareModal from '../../components/StaffShareModal';
 
 const emptyForm = {
   name: '',
@@ -26,6 +27,7 @@ export default function AdminInmyStaff() {
   const [staffList, setStaffList] = useState([]);
   const [managers, setManagers] = useState([]);
   const [detailStaff, setDetailStaff] = useState(null);
+  const [shareStaff, setShareStaff] = useState(null);
   const [infraCosts, setInfraCosts] = useState({
     databaseCost: '0',
     serverCost: '0',
@@ -177,6 +179,12 @@ export default function AdminInmyStaff() {
           isFormData: true,
         });
         setMsg(`Created INMY Staff "${form.name}".`);
+        setShareStaff({
+          name: form.name,
+          username: form.username,
+          password: form.password,
+          mobile: form.mobile,
+        });
       }
       setModalOpen(false);
       await load();
@@ -372,6 +380,21 @@ export default function AdminInmyStaff() {
                           <button type="button" onClick={() => openEdit(st)} className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100">
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
+                          <button
+                            type="button"
+                            title="Share Login Link on WhatsApp"
+                            onClick={() =>
+                              setShareStaff({
+                                name: st.name,
+                                username: st.username,
+                                password: '',
+                                mobile: st.mobile,
+                              })
+                            }
+                            className="rounded-lg border border-slate-200 p-1.5 text-emerald-600 hover:bg-emerald-50"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                          </button>
                           <button type="button" onClick={() => handleDelete(st)} className="rounded-lg border border-slate-200 p-1.5 text-rose-600 hover:bg-rose-50">
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -494,6 +517,7 @@ export default function AdminInmyStaff() {
       <PrivatePayoutsPanel role="admin" staffList={staffList} managers={managers} />
 
       <AdminStaffDetailModal staff={detailStaff} onClose={() => setDetailStaff(null)} />
+      <StaffShareModal shareData={shareStaff} onClose={() => setShareStaff(null)} />
     </div>
   );
 }

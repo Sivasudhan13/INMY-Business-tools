@@ -4,6 +4,7 @@ import { apiRequest } from '../../lib/api';
 import { BUSINESS_CATALOG_55 } from '../../lib/businessCatalog55';
 import { formatCurrency } from '../../lib/exportUtils';
 import PartnerShareModal from '../../components/PartnerShareModal';
+import StaffShareModal from '../../components/StaffShareModal';
 
 export default function InmyManagerStaffAndStores() {
   const [staffList, setStaffList] = useState([]);
@@ -29,6 +30,7 @@ export default function InmyManagerStaffAndStores() {
   const [percentageOptions, setPercentageOptions] = useState([0.5, 0.8, 1]);
   const [msg, setMsg] = useState('');
   const [sharePartner, setSharePartner] = useState(null);
+  const [shareStaff, setShareStaff] = useState(null);
 
   async function load(staffId = selectedStaffId) {
     const [stRes, shRes, pkgRes] = await Promise.all([
@@ -60,9 +62,16 @@ export default function InmyManagerStaffAndStores() {
       role: 'inmy_manager',
       body: form,
     });
+    const createdStaff = {
+      name: form.name,
+      username: form.username,
+      password: form.password,
+      mobile: form.mobile,
+    };
     setCreateOpen(false);
     setForm({ name: '', mobile: '', email: '', username: '', password: '', commissionPercentage: '10' });
     setMsg('New INMY Staff created under your team!');
+    setShareStaff(createdStaff);
     await load();
   }
 
@@ -163,13 +172,30 @@ export default function InmyManagerStaffAndStores() {
                     <div className="text-xs text-slate-500">{st.shopsCount} stores • {formatCurrency(st.commissionEarned, '₹')} earned</div>
                   </div>
                 </div>
-                <a
-                  href={`tel:${st.mobile}`}
-                  onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white"
-                >
-                  <PhoneCall className="h-3.5 w-3.5" /> Call
-                </a>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShareStaff({
+                        name: st.name,
+                        username: st.username,
+                        password: '',
+                        mobile: st.mobile,
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <Share2 className="h-3.5 w-3.5" /> Share
+                  </button>
+                  <a
+                    href={`tel:${st.mobile}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white"
+                  >
+                    <PhoneCall className="h-3.5 w-3.5" /> Call
+                  </a>
+                </div>
               </div>
             </div>
           );
@@ -351,6 +377,7 @@ export default function InmyManagerStaffAndStores() {
         </div>
       )}
       <PartnerShareModal shareData={sharePartner} onClose={() => setSharePartner(null)} />
+      <StaffShareModal shareData={shareStaff} onClose={() => setShareStaff(null)} />
     </div>
   );
 }
